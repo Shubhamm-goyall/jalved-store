@@ -1,0 +1,63 @@
+---
+import { verifyOwnerSession } from '../../lib/owner-auth';
+
+export const prerender = false;
+
+if (await verifyOwnerSession(Astro.request)) return Astro.redirect('/owner/', 303);
+const invalid = Astro.url.searchParams.get('error') === 'invalid';
+---
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex,nofollow,noarchive" />
+		<meta name="theme-color" content="#173d2b" />
+		<title>Owner sign in · JalVed</title>
+		<style>
+			:root { color-scheme: light; font-family: Assistant, ui-sans-serif, system-ui, sans-serif; background:#edf2ed; color:#17251c; }
+			* { box-sizing:border-box; }
+			body { min-height:100vh; margin:0; display:grid; place-items:center; padding:24px; background:radial-gradient(circle at 12% 10%,#dbe9dc,transparent 34%),#edf2ed; }
+			.login { width:min(100%,840px); display:grid; grid-template-columns:1.05fr .95fr; overflow:hidden; border:1px solid #d0dbd1; border-radius:24px; background:#fff; box-shadow:0 28px 90px rgb(26 57 36 / .16); }
+			.story { min-height:500px; display:flex; flex-direction:column; justify-content:space-between; padding:42px; color:#fff; background:linear-gradient(145deg,#173d2b,#24553b); }
+			.brand { display:flex; align-items:center; gap:12px; font-weight:800; letter-spacing:.02em; }
+			.mark { width:44px; height:44px; display:grid; place-items:center; border:1px solid rgb(255 255 255 / .3); border-radius:13px; background:rgb(255 255 255 / .1); font-family:Georgia,serif; }
+			.story h1 { margin:0 0 14px; font:500 42px/1.05 Georgia,serif; }
+			.story p { max-width:360px; margin:0; color:#c9d9ce; line-height:1.65; }
+			.form-side { display:flex; flex-direction:column; justify-content:center; padding:48px; }
+			.eyebrow { margin:0 0 8px; color:#46785a; font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
+			h2 { margin:0; font:600 28px/1.2 Georgia,serif; }
+			.intro { margin:10px 0 26px; color:#66736a; line-height:1.55; }
+			label { display:block; margin:0 0 7px; font-size:12px; font-weight:800; }
+			input[type="text"],input[type="password"] { width:100%; height:46px; padding:0 13px; border:1px solid #cbd6cd; border-radius:10px; background:#fff; color:#17251c; font:inherit; }
+			.field + .field { margin-top:14px; }
+			.remember { display:flex; gap:9px; margin:17px 0; color:#637068; font-size:12px; line-height:1.45; }
+			button { width:100%; height:46px; border:0; border-radius:10px; background:#1e5136; color:#fff; font:800 14px/1 inherit; cursor:pointer; }
+			.error { margin:0 0 16px; padding:10px 12px; border:1px solid #e6bcb8; border-radius:9px; background:#fff3f2; color:#9f302a; font-size:13px; }
+			.note { margin:18px 0 0; padding-top:17px; border-top:1px solid #e2e8e3; color:#7a857e; font-size:11px; line-height:1.55; }
+			@media(max-width:720px){ .login{grid-template-columns:1fr}.story{min-height:190px;padding:28px}.story h1{font-size:31px}.story p,.story>p:last-child{display:none}.form-side{padding:32px 28px} }
+		</style>
+	</head>
+	<body>
+		<main class="login">
+			<section class="story">
+				<div class="brand"><span class="mark">JV</span><span>JalVed Owner Panel</span></div>
+				<div><h1>Operations belong with the owner.</h1><p>Control Nimbus accounts, product routing, payment recovery and protected store actions from one isolated workspace.</p></div>
+				<p>Separate from Admin Studio · encrypted credentials · audited changes</p>
+			</section>
+			<section class="form-side">
+				<p class="eyebrow">Owner-only access</p>
+				<h2>Sign in</h2>
+				<p class="intro">Use the separate Owner Panel username and password.</p>
+				{invalid && <p class="error" role="alert">That username or password was not accepted.</p>}
+				<form method="post" action="/api/owner/session">
+					<div class="field"><label for="username">Username</label><input id="username" name="username" type="text" autocomplete="username" required autofocus /></div>
+					<div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required /></div>
+					<label class="remember"><input name="remember" type="checkbox" value="yes" checked /><span>Keep me signed in on this browser for 30 days.</span></label>
+					<button type="submit">Continue to Owner Panel</button>
+				</form>
+				<p class="note">Only a signed, secure HttpOnly session is stored in the browser. Your password and Nimbus keys are never placed in the URL or browser storage.</p>
+			</section>
+		</main>
+	</body>
+</html>

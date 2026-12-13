@@ -1,0 +1,9 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { studioPath } from '../lib/base';
+const resource = (Astro.url.searchParams.get('resource') || 'requested').replaceAll('_', ' ');
+Astro.response.status = 403;
+---
+<AppShell title="Permission denied" active="" eyebrow="Role boundary">
+	<div class="page"><div class="panel"><div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h2>Your role cannot read {resource}</h2><p>This boundary prevents unnecessary exposure of customer and operational data. Ask the Studio owner for the appropriate account role.</p><p style="margin-top:16px"><a class="button button-primary" href={studioPath('/analytics')}>Open an allowed workspace</a></p></div></div></div>
+</AppShell>

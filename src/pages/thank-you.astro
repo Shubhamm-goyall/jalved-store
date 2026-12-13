@@ -1,0 +1,190 @@
+---
+import Base from '../layouts/Base.astro';
+import { env } from 'cloudflare:workers';
+
+export const prerender = false;
+
+type TrackingItem = { slug?: string; title?: string; variant?: string; variantId?: number; price?: number; qty?: number };
+type TrackingData = { orderNumber: string; total: number; paymentMethod: string; items: TrackingItem[] };
+
+const requestedOrder = (Astro.url.searchParams.get('order') || '').trim();
+const requestedTrackingToken = (Astro.url.searchParams.get('tracking') || '').trim();
+let tracking: TrackingData | null = null;
+if (/^JS\d{5,}$/.test(requestedOrder) && /^[a-f0-9]{32}$/.test(requestedTrackingToken)) {
+	try {
+		const row = await env.DB
+			.prepare(`SELECT order_number,total,payment_method,items_json FROM orders WHERE order_number=? AND meta_tracking_token=? LIMIT 1`)
+			.bind(requestedOrder, requestedTrackingToken)
+			.first<{ order_number: string; total: number; payment_method: string; items_json: string }>();
+		if (row) {
+			const parsed = JSON.parse(row.items_json);
+			tracking = {
+				orderNumber: row.order_number,
+				total: Number(row.total),
+				paymentMethod: row.payment_method,
+				items: Array.isArray(parsed) ? parsed : [],
+			};
+		}
+	} catch (error) {
+		console.error('[thank-you] could not load tracking data', error);
+	}
+}
+
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+---
+
+<Base title="Order Status | JalVed Store" description="Your JalVed Store order status.">
+	<script slot="head" is:inline>
+		// The one-time order lookup token must not remain in browser history or
+		// become part of the PageView URL sent after this inline script runs.
+		try {
+			var cleanUrl = new URL(window.location.href);
+			cleanUrl.searchParams.delete('tracking');
+			window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+		} catch (e) {}
+	</script>
+	<main class="mx-auto flex min-h-[70vh] max-w-lg flex-col items-center px-4 pb-12 pt-10 text-center">
+		<!-- Success icon -->
+		<div id="jv-ty-icon-ok" class="flex h-20 w-20 items-center justify-center rounded-full bg-[#e6f4e6]">
+			<svg width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+				<circle cx="12" cy="12" r="11" fill="#4a7a2f" />
+				<path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+			</svg>
+		</div>
+		<!-- Failed icon -->
+		<div id="jv-ty-icon-fail" class="hidden h-20 w-20 items-center justify-center rounded-full bg-[#fbe4e4]">
+			<svg width="44" height="44" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+				<circle cx="12" cy="12" r="11" fill="#C52C2C" />
+				<path d="M8 8l8 8M16 8l-8 8" stroke="#fff" stroke-width="2.2" stroke-linecap="round" />
+			</svg>
+		</div>
+
+		<h1 id="jv-ty-heading" class="mt-5 text-2xl font-extrabold text-[#111]">Order placed!</h1>
+
+		<p id="jv-ty-order-number" class="mt-2 text-sm font-semibold text-gray-600">&nbsp;</p>
+
+		<div id="jv-ty-amount-box" class="mt-4 hidden rounded-xl bg-[#f6f6f6] px-4 py-3 text-sm text-[#111]"></div>
+
+		<p id="jv-ty-note" class="mt-4 text-sm leading-relaxed text-gray-600"></p>
+
+		<p id="jv-ty-confirm" class="mt-2 text-sm font-semibold text-[#111]">We'll call to confirm your order shortly.</p>
+
+		<a id="jv-ty-cta" href="/" class="mt-8 w-full max-w-xs rounded-lg bg-[#111] px-6 py-3.5 text-sm font-bold text-white active:opacity-90">
+			Back to Home
+		</a>
+	</main>
+
+	<script is:inline define:vars={{ serverTracking: tracking }}>
+		(function () {
+			var params = new URLSearchParams(window.location.search);
+			var tracking = serverTracking || null;
+			var order = tracking ? tracking.orderNumber : (params.get('order') || '');
+			var method = tracking ? (tracking.paymentMethod === 'cod' ? 'cod' : 'online') : (params.get('method') || 'cod');
+			var amount = tracking ? Number(tracking.total) : params.get('amount');
+			var payment = params.get('payment') || '';
+			var cashfreeOrderId = params.get('cashfree_order_id') || '';
+			var queued = method === 'cod' && params.get('queued') === '1';
+			var processing = method === 'online' && payment === 'processing';
+			var failed = method === 'online' && payment !== 'paid' && !processing;
+			var duplicate = params.get('duplicate') === '1';
+			// The journey concluded (paid, failed, or COD) — retire the pending
+			// marker so the recovery net stops re-checking. A 'processing' arrival
+			// keeps it: the net keeps watching until Cashfree settles.
+			if (!processing) {
+				try { localStorage.removeItem('jv_cf_pending'); } catch (e) {}
+			}
+			var retryUrl = '/';
+			try {
+				var savedRetryUrl = sessionStorage.getItem('jv_cashfree_retry_url') || '';
+				if (/^\/products\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]+(?:\?[^#]*)?$/.test(savedRetryUrl)) retryUrl = savedRetryUrl;
+			} catch (e) {}
+
+			var heading = document.getElementById('jv-ty-heading');
+			var orderEl = document.getElementById('jv-ty-order-number');
+			var amountBox = document.getElementById('jv-ty-amount-box');
+			var noteEl = document.getElementById('jv-ty-note');
+			var confirm = document.getElementById('jv-ty-confirm');
+			var cta = document.getElementById('jv-ty-cta');
+			var iconOk = document.getElementById('jv-ty-icon-ok');
+			var iconFail = document.getElementById('jv-ty-icon-fail');
+
+			if (processing) {
+				if (heading) heading.textContent = 'Confirming your payment';
+				if (orderEl) orderEl.textContent = '';
+				if (noteEl) noteEl.textContent = 'Your payment response is being verified. Your order details are safely saved—please do not pay again. We will confirm it shortly.';
+				if (confirm) confirm.classList.add('hidden');
+				if (cta) { cta.textContent = 'Back to store'; cta.setAttribute('href', '/'); }
+				if (/^CFJ[A-Za-z0-9_-]{12,42}$/.test(cashfreeOrderId)) {
+					var checks = 0;
+					var checkDelays = [1500, 2500, 4000, 6500, 10000, 15000];
+					var scheduleCashfreeCheck = function () {
+						if (checks < checkDelays.length) setTimeout(checkCashfree, checkDelays[checks]);
+					};
+					var checkCashfree = function () {
+						checks += 1;
+						fetch('/api/cashfree/status?order_id=' + encodeURIComponent(cashfreeOrderId), { cache: 'no-store' })
+							.then(function (response) { return response.json(); })
+							.then(function (result) {
+								if (result && result.ok && result.orderNumber) {
+									var next = '/thank-you?method=online&payment=paid&order=' + encodeURIComponent(result.orderNumber);
+									if (result.trackingToken) next += '&tracking=' + encodeURIComponent(result.trackingToken);
+									window.location.replace(next);
+									return;
+								}
+								if (result && (result.status === 'active' || result.status === 'failed' || result.status === 'missing')) {
+									window.location.replace('/thank-you?method=online&payment=failed');
+									return;
+								}
+								// Processing/error can be temporary immediately after a UPI or
+								// bank handoff. Keep watching with bounded backoff; the
+								// signed Cashfree webhook remains the durable completion path.
+								scheduleCashfreeCheck();
+							})
+							.catch(scheduleCashfreeCheck);
+					};
+					scheduleCashfreeCheck();
+				}
+				return;
+			}
+
+			if (failed) {
+				if (iconOk) iconOk.classList.add('hidden');
+				if (iconFail) { iconFail.classList.remove('hidden'); iconFail.classList.add('flex'); }
+				if (heading) heading.textContent = 'Payment not completed';
+				if (orderEl) orderEl.textContent = '';
+				if (noteEl) noteEl.textContent = 'Your payment didn’t go through, so no order was placed. You can try again or order with Cash on Delivery.';
+				if (confirm) confirm.classList.add('hidden');
+				if (cta) { cta.textContent = 'Try payment again'; cta.setAttribute('href', retryUrl); }
+				return;
+			}
+
+			if (queued) {
+				if (heading) heading.textContent = 'Order received!';
+				if (orderEl) orderEl.textContent = order ? 'Reference #' + order : '';
+				if (amount && amountBox) {
+					amountBox.textContent = 'Amount to pay on delivery: ₹' + Number(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+					amountBox.classList.remove('hidden');
+				}
+				if (noteEl) noteEl.textContent = 'Your order details are safely saved and will be confirmed automatically. Please do not place the order again.';
+				if (confirm) confirm.textContent = "We'll call to confirm your order shortly.";
+				return;
+			}
+
+			if (orderEl) orderEl.textContent = order ? 'Order #' + order : '';
+			if (method === 'cod') {
+				if (amount && amountBox) {
+					amountBox.textContent = 'Amount to pay on delivery: ₹' + Number(amount).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+					amountBox.classList.remove('hidden');
+				}
+				if (noteEl) noteEl.textContent = 'Pay in cash when your order is delivered.';
+			} else {
+				if (noteEl) noteEl.textContent = 'Payment received — thank you!';
+				try { sessionStorage.removeItem('jv_cashfree_retry_url'); } catch (e) {}
+			}
+
+			// Purchase is intentionally not fired from this page. The order service
+			// has already sent the single durable Meta CAPI Purchase keyed by the
+			// order number, including the product IDs and attribution context.
+		})();
+	</script>
+</Base>

@@ -1,0 +1,86 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"compatibility_date": "2026-07-08",
+	"compatibility_flags": ["global_fetch_strictly_public", "nodejs_compat"],
+	"name": "jalved-store",
+	"main": "src/worker.ts",
+	"assets": {
+		"directory": "./dist/client",
+		"binding": "ASSETS"
+	},
+	"observability": {
+		"enabled": true,
+		"head_sampling_rate": 0.1
+	},
+	"version_metadata": {
+		"binding": "CF_VERSION_METADATA"
+	},
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "jalved-store",
+			"database_id": "b25f1001-5cc5-4107-989f-bb38091fac26",
+			"migrations_dir": "migrations"
+		}
+	],
+	"kv_namespaces": [
+		{
+			"binding": "ORDER_OUTAGE_LEDGER",
+			"id": "a2b95f89baa64ab7b00e7f9c768f0d0b"
+		}
+	],
+	"images": {
+		"binding": "IMAGES"
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "PINCODE_THROTTLE",
+				"class_name": "PincodeThrottle"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1-pincode-throttle",
+			"new_sqlite_classes": ["PincodeThrottle"]
+		}
+	],
+	"queues": {
+		"producers": [
+			{
+				"binding": "ORDER_FAILOVER_QUEUE",
+				"queue": "jalved-order-failover"
+			}
+		],
+		"consumers": [
+			{
+				"queue": "jalved-order-failover",
+				"max_batch_size": 10,
+				"max_batch_timeout": 5,
+				"max_retries": 100,
+				"retry_delay": 120,
+				"max_concurrency": 1,
+				"dead_letter_queue": "jalved-order-failover-dlq"
+			}
+		]
+	},
+	"triggers": {
+		"crons": ["17 * * * *"]
+	},
+	"vars": {
+		"META_PIXEL_ID": "2050244739074289",
+		"META_GRAPH_API_VERSION": "v24.0",
+		"CASHFREE_MODE": "production",
+		"CASHFREE_API_VERSION": "2025-01-01",
+		"PUBLIC_STORE_ORIGIN": "https://jalveda.store",
+		"STORE_NAME": "JalVed Store"
+		// ADMIN_TOKEN: shared-secret for /admin — set via `wrangler secret put ADMIN_TOKEN`
+		// in production. Do NOT add a real value here. Falls back to "dev-token" locally
+		// when unset.
+		// GEMINI_API_KEY: protected Gemini key used only for Devanagari-to-Latin
+		// address transliteration before Nimbus. Set with `wrangler secret put`.
+		// CASHFREE_APP_ID and CASHFREE_SECRET_KEY: production Payment Gateway
+		// credentials. Set both with `wrangler secret put`; never commit values.
+	}
+}

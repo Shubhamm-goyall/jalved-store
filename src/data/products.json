@@ -1,0 +1,648 @@
+[
+	{
+		"slug": "sugar-control-powder",
+		"title": "Sugar Control Powder",
+		"descriptionHtml": "<p><img src=\"/desc/sugar-control-powder/routine-v2.webp\" alt=\"Sugar Control Powder Ayurvedic wellness routine\"></p>\n<h2>A Simple Ayurvedic Wellness Routine</h2>\n<p>Sugar Control Powder is an Ayurvedic herbal dietary supplement designed to fit naturally into a straightforward daily wellness routine.</p>\n<h2>Product Highlights</h2>\n<ul><li>Ayurvedic herbal formula</li><li>Made with natural ingredients</li><li>Easy to include in a regular wellness routine</li><li>Sealed bottle for convenient storage</li></ul>\n<p><img src=\"/desc/sugar-control-powder/highlights-v2.webp\" alt=\"Sugar Control Powder product highlights\"></p>\n<h2>How to Use</h2>\n<p>Follow the directions printed on the product label or the guidance of a qualified healthcare professional. Do not exceed the recommended serving.</p>\n<h2>Important Information</h2>\n<p>This dietary supplement is not intended to diagnose, treat, cure, or prevent any disease. If you are pregnant, nursing, taking medication, or managing a medical condition, consult a qualified healthcare professional before use. Keep out of reach of children.</p>",
+		"vendor": "JalVed Store",
+		"tags": [
+			"Ayurvedic Wellness Powder"
+		],
+		"images": [
+			"/products/sugar-control-powder-studio-v3.webp",
+			"/products/sugar-control-powder-routine-v3.webp",
+			"/products/sugar-control-powder-ingredients-v3.webp",
+			"/products/sugar-control-powder-features-v3.webp",
+			"/products/sugar-control-powder-offer-v3.webp"
+		],
+		"variants": [
+			{
+				"id": 202608080001,
+				"title": "Standard",
+				"price": 699,
+				"mrp": 1398,
+				"available": true,
+				"grams": 100,
+				"sku": "JV-SCP-1",
+				"prepaidDiscount": 100
+			}
+		],
+		"published_at": "2026-08-08T00:00:00+05:30"
+	},
+	{
+		"slug": "sugar-balance-nabhi-patch-kit",
+		"title": "Sugar Balance Nabhi Patch Kit",
+		"descriptionHtml": "<p>30 ml nabhi oil with 30 single-use patches for a simple evening ritual.</p><p><img src=\"/desc/sugar-balance-nabhi-patch-kit/description-01.webp\" alt=\"Everything included in the Sugar Balance Nabhi Patch Kit\"><img src=\"/desc/sugar-balance-nabhi-patch-kit/description-02.webp\" alt=\"Three steps: add oil, apply the patch and relax\"><img src=\"/desc/sugar-balance-nabhi-patch-kit/description-03.webp\" alt=\"Add oil to the centre of the patch before applying\"><img src=\"/desc/sugar-balance-nabhi-patch-kit/description-04.webp\" alt=\"Sugar Balance Nabhi Patch Kit evening routine\"><img src=\"/desc/sugar-balance-nabhi-patch-kit/description-05.webp\" alt=\"Soft flexible patch with a secure adhesive edge\"><img src=\"/desc/sugar-balance-nabhi-patch-kit/description-06.webp\" alt=\"Sugar Balance Nabhi Patch Kit care guide\"></p>",
+		"vendor": "JalVed Store",
+		"tags": [
+			"Ayurvedic Wellness Kit"
+		],
+		"images": [
+			"/products/sugar-balance-nabhi-patch-kit/gallery-01.webp",
+			"/products/sugar-balance-nabhi-patch-kit/gallery-02.webp",
+			"/products/sugar-balance-nabhi-patch-kit/gallery-03.webp",
+			"/products/sugar-balance-nabhi-patch-kit/gallery-04.webp",
+			"/products/sugar-balance-nabhi-patch-kit/gallery-05.webp",
+			"/products/sugar-balance-nabhi-patch-kit/gallery-06.webp",
+			"/products/sugar-balance-nabhi-patch-kit/gallery-07.webp"
+		],
+		"variants": [
+			{
+				"id": 202607300001,
+				"title": "Oil + 30 Patches",
+				"price": 689,
+				"mrp": 999,
+				"available": true,
+				"grams": 300,
+				"sku": "JV-SBNPK-1",
+				"prepaidDiscount": 100
+			},
+			{
+				"id": 202607300002,
+				"title": "Oil + 60 Patches",
+				"price": 989,
+				"mrp": 1998,
+				"available": true,
+				"grams": 600,
+				"sku": "JV-SBNPK-2",
+				"prepaidDiscount": 100
+			}
+		],
+		"published_at": "2026-07-30T00:00:00+05:30"
+	},
+	{
+		"slug": "sugar-nabhi-oil",
+		"title": "Sugar Nabhi Oil",
+		"descriptionHtml": "<p><img src=\"/desc/sugar-nabhi-oil-0.png\" alt=\"\"><img src=\"/desc/sugar-nabhi-oil-1.png\" alt=\"\"><img src=\"/desc/sugar-nabhi-oil-2.png\" alt=\"\"><img src=\"/desc/sugar-nabhi-oil-3.png\" alt=\"\"><img src=\"/desc/sugar-nabhi-oil-4.png\" alt=\"\"></p>",
+		"vendor": "jalveddd",
+		"tags": [],
+		"images": [
+			"/products/sugar-nabhi-oil-0.jpg",
+			"/products/sugar-nabhi-oil-1.jpg",
+			"/products/sugar-nabhi-oil-2.jpg",
+			"/products/sugar-nabhi-oil-3.jpg",
+			"/products/sugar-nabhi-oil-4.jpg",
+			"/products/sugar-nabhi-oil-5.jpg",
+			"/products/sugar-nabhi-oil-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49640494071946,
+				"title": "Pack of 1",
+				"price": 689,
+				"mrp": 1378,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			},
+			{
+				"id": 49640494104714,
+				"title": "Pack of 2",
+				"price": 989,
+				"mrp": 1978,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-07-03T04:38:21+05:30"
+	},
+	{
+		"slug": "weight-management-nabhi-oil-100-natural",
+		"title": "Weight Management Nabhi Oil (100% Natural)",
+		"descriptionHtml": "<p><img><img src=\"/desc/weight-management-nabhi-oil-100-natural-0.jpg\" alt=\"\"><img src=\"/desc/weight-management-nabhi-oil-100-natural-1.jpg\" alt=\"\"><img src=\"/desc/weight-management-nabhi-oil-100-natural-2.jpg\" alt=\"\"><img src=\"/desc/weight-management-nabhi-oil-100-natural-3.jpg\" alt=\"\"><img src=\"/desc/weight-management-nabhi-oil-100-natural-4.jpg\" alt=\"\"><img src=\"/desc/weight-management-nabhi-oil-100-natural-5.jpg\" alt=\"\"></p>",
+		"vendor": "jalveddd",
+		"tags": [],
+		"images": [
+			"/products/weight-management-nabhi-oil-100-natural-0.jpg",
+			"/products/weight-management-nabhi-oil-100-natural-1.jpg",
+			"/products/weight-management-nabhi-oil-100-natural-2.jpg",
+			"/products/weight-management-nabhi-oil-100-natural-3.jpg",
+			"/products/weight-management-nabhi-oil-100-natural-4.jpg",
+			"/products/weight-management-nabhi-oil-100-natural-5.jpg",
+			"/products/weight-management-nabhi-oil-100-natural-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49586375000202,
+				"title": "Pack of 1",
+				"price": 689,
+				"mrp": 1378,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			},
+			{
+				"id": 49586375032970,
+				"title": "Pack of 2",
+				"price": 989,
+				"mrp": 1978,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-06-24T01:57:14+05:30"
+	},
+	{
+		"slug": "sugar-balance-vijaysaar-wood-glass",
+		"title": "Sugar Balance Vijaysaar Wood Glass",
+		"descriptionHtml": "<h2>A Traditional Wooden Water Ritual</h2>\n<p>The Sugar Balance Vijaysar Wood Glass is handcrafted for a simple overnight water-infusion routine. Its natural reddish-brown grain gives every piece a distinct appearance, while the tall pedestal design makes it easy to keep on your bedside or kitchen counter.</p>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-0-v2.jpg\" alt=\"Simple daily wellness routine using the Vijaysar wood glass\">\n<h2>Why Vijaysar Wood?</h2>\n<p>Vijaysar wood has a long history of traditional household use in India. This glass brings that familiar ritual into a practical, reusable format for everyday use.</p>\n<ul><li>Made from natural Vijaysar wood</li><li>Hand-finished wood grain and colour</li><li>Reusable alternative to disposable drinkware</li><li>Designed for overnight water infusion</li></ul>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-1-v2.jpg\" alt=\"Features of the Vijaysar wood glass\">\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-2-v2.jpg\" alt=\"Vijaysar wood material information\">\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-3-v2.jpg\" alt=\"Customer experience with the Vijaysar wood glass\">\n<h2>How to Use</h2>\n<ol><li><strong>Rinse:</strong> Rinse the glass with plain water before use.</li><li><strong>Fill:</strong> Add approximately 80–100 ml of drinking water.</li><li><strong>Rest:</strong> Leave the water in the glass overnight for 8–10 hours.</li><li><strong>Use:</strong> Transfer or drink the infused water the following morning.</li></ol>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-4-v2.jpg\" alt=\"Step-by-step instructions for using the Vijaysar wood glass\">\n<h2>Care Instructions</h2>\n<ul><li>Wash with plain water only; avoid harsh detergents.</li><li>Allow the glass to air-dry completely between uses.</li><li>Do not place it in a dishwasher or microwave.</li><li>Natural wood grain, shade, and water tint may vary.</li><li>Stop using the glass if it develops a deep crack or becomes damaged.</li></ul>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-5-v2.jpg\" alt=\"Suggested daily routine for Vijaysar infused water\">\n<p><em>This is a traditional wellness product and is not intended to diagnose, treat, cure, or prevent any disease. Continue prescribed medication and consult a qualified healthcare professional for medical advice.</em></p>",
+		"vendor": "My Store",
+		"tags": [],
+		"images": [
+			"/products/sugar-balance-vijaysaar-wood-glass-0.jpg",
+			"/products/sugar-balance-vijaysaar-wood-glass-1.jpg",
+			"/products/sugar-balance-vijaysaar-wood-glass-2.jpg",
+			"/products/sugar-balance-vijaysaar-wood-glass-3.jpg",
+			"/products/sugar-balance-vijaysaar-wood-glass-4.jpg",
+			"/products/sugar-balance-vijaysaar-wood-glass-5.jpg",
+			"/products/sugar-balance-vijaysaar-wood-glass-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49567482380426,
+				"title": "Pack of 1",
+				"price": 699,
+				"mrp": 1398,
+				"available": true,
+				"grams": 350,
+				"sku": ""
+			},
+			{
+				"id": 49567482413194,
+				"title": "Pack of 2",
+				"price": 999,
+				"mrp": 1998,
+				"available": true,
+				"grams": 700,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-06-18T22:57:56+05:30"
+	},
+	{
+		"slug": "sugar-balance-nabhi-oil-1",
+		"title": "Sugar Balance Nabhi Oil",
+		"descriptionHtml": "<p><img src=\"/desc/sugar-balance-nabhi-oil-1-0.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-1-1.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-1-2.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-1-3.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-1-4.png\" alt=\"\"></p>",
+		"vendor": "jalveddd",
+		"tags": [],
+		"images": [
+			"/products/sugar-balance-nabhi-oil-1-0.jpg",
+			"/products/sugar-balance-nabhi-oil-1-1.jpg",
+			"/products/sugar-balance-nabhi-oil-1-2.jpg",
+			"/products/sugar-balance-nabhi-oil-1-3.jpg",
+			"/products/sugar-balance-nabhi-oil-1-4.jpg",
+			"/products/sugar-balance-nabhi-oil-1-5.jpg",
+			"/products/sugar-balance-nabhi-oil-1-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49546064134282,
+				"title": "Default Title",
+				"price": 689,
+				"mrp": 1378,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-06-15T02:18:45+05:30"
+	},
+	{
+		"slug": "sugar-balance-vijaysar-wood-glass",
+		"title": "Sugar Balance Vijaysar Wood Glass",
+		"descriptionHtml": "<h2>A Traditional Wooden Water Ritual</h2>\n<p>The Sugar Balance Vijaysar Wood Glass is handcrafted for a simple overnight water-infusion routine. Its natural reddish-brown grain gives every piece a distinct appearance, while the tall pedestal design makes it easy to keep on your bedside or kitchen counter.</p>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-0-v2.jpg\" alt=\"Simple daily wellness routine using the Vijaysar wood glass\">\n<h2>Why Vijaysar Wood?</h2>\n<p>Vijaysar wood has a long history of traditional household use in India. This glass brings that familiar ritual into a practical, reusable format for everyday use.</p>\n<ul><li>Made from natural Vijaysar wood</li><li>Hand-finished wood grain and colour</li><li>Reusable alternative to disposable drinkware</li><li>Designed for overnight water infusion</li></ul>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-1-v2.jpg\" alt=\"Features of the Vijaysar wood glass\">\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-2-v2.jpg\" alt=\"Vijaysar wood material information\">\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-3-v2.jpg\" alt=\"Customer experience with the Vijaysar wood glass\">\n<h2>How to Use</h2>\n<ol><li><strong>Rinse:</strong> Rinse the glass with plain water before use.</li><li><strong>Fill:</strong> Add approximately 80–100 ml of drinking water.</li><li><strong>Rest:</strong> Leave the water in the glass overnight for 8–10 hours.</li><li><strong>Use:</strong> Transfer or drink the infused water the following morning.</li></ol>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-4-v2.jpg\" alt=\"Step-by-step instructions for using the Vijaysar wood glass\">\n<h2>Care Instructions</h2>\n<ul><li>Wash with plain water only; avoid harsh detergents.</li><li>Allow the glass to air-dry completely between uses.</li><li>Do not place it in a dishwasher or microwave.</li><li>Natural wood grain, shade, and water tint may vary.</li><li>Stop using the glass if it develops a deep crack or becomes damaged.</li></ul>\n<img src=\"/desc/sugar-balance-vijaysar-wood-glass-5-v2.jpg\" alt=\"Suggested daily routine for Vijaysar infused water\">\n<p><em>This is a traditional wellness product and is not intended to diagnose, treat, cure, or prevent any disease. Continue prescribed medication and consult a qualified healthcare professional for medical advice.</em></p>",
+		"vendor": "My Store",
+		"tags": [],
+		"images": [
+			"/products/sugar-balance-vijaysar-wood-glass-0.jpg",
+			"/products/sugar-balance-vijaysar-wood-glass-1.jpg",
+			"/products/sugar-balance-vijaysar-wood-glass-2.jpg",
+			"/products/sugar-balance-vijaysar-wood-glass-3.jpg",
+			"/products/sugar-balance-vijaysar-wood-glass-4.jpg",
+			"/products/sugar-balance-vijaysar-wood-glass-5.jpg",
+			"/products/sugar-balance-vijaysar-wood-glass-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49519806611594,
+				"title": "Pack of 1",
+				"price": 699,
+				"mrp": 1398,
+				"available": true,
+				"grams": 350,
+				"sku": ""
+			},
+			{
+				"id": 49519806644362,
+				"title": "Pack of 2",
+				"price": 999,
+				"mrp": 1998,
+				"available": true,
+				"grams": 700,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-05-25T13:24:20+05:30"
+	},
+	{
+		"slug": "ayurvedic-wellness-glass",
+		"title": "Sugar Balance Vijaysar Wood Glass",
+		"descriptionHtml": "<h1 data-pf-type=\"Heading2\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" style=\"text-align: center;\"><img src=\"/desc/ayurvedic-wellness-glass-0.jpg\" alt=\"\"></h1>\n<p> </p>\n<p><img src=\"/desc/ayurvedic-wellness-glass-1.jpg\" alt=\"\"></p>\n<p> </p>\n<p><img src=\"/desc/ayurvedic-wellness-glass-2.jpg\" alt=\"\"></p>\n<h1 data-pf-type=\"Heading2\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" style=\"text-align: center;\"><img src=\"/desc/ayurvedic-wellness-glass-3.jpg\" alt=\"\"></h1>\n<h1 data-pf-type=\"Heading2\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" style=\"text-align: center;\"><br></h1>\n<h1 data-pf-type=\"Heading2\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" style=\"text-align: center;\">HOW TO USE?</h1>\n<p><img src=\"/desc/ayurvedic-wellness-glass-4.jpg\" alt=\"\"></p>\n<p> </p>\n<h4 data-pf-type=\"Heading2\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\"><span class=\"pf-paragraph-content\"><strong>STEP 1: FILL VIJAYSAR WOOD GLASS WITH DRINKING WATER</strong><br> <br>Pour drinking water in glass and let water infuse overnight<br><br><strong>STEP 2: CONSUME</strong><br><br>Drink infused water twice daily on an empty stomach in the morning and half an hour before dinner<br><br><strong>STEP 3: REGULAR INTAKE</strong><br><br>Consume daily for at least 3 months. Must use new tumbler after 3 months<br><br>(Dosage may be varied as prescribed by a professional/physician)<br><br><em>Note: Safe With your Regular routine Vijaysar Glass can be taken with other treatment as well.</em></span></h4>\n<p> </p>\n<p><span class=\"pf-paragraph-content\"><em><img src=\"/desc/ayurvedic-wellness-glass-5.jpg\" alt=\"\"></em></span></p>\n<p> </p>",
+		"vendor": "My Store",
+		"tags": [],
+		"images": [
+			"/products/ayurvedic-wellness-glass-0.jpg",
+			"/products/ayurvedic-wellness-glass-1.jpg",
+			"/products/ayurvedic-wellness-glass-2.jpg",
+			"/products/ayurvedic-wellness-glass-3.jpg",
+			"/products/ayurvedic-wellness-glass-4.jpg",
+			"/products/ayurvedic-wellness-glass-5.jpg",
+			"/products/ayurvedic-wellness-glass-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49519822962826,
+				"title": "Pack of 1",
+				"price": 699,
+				"mrp": 1398,
+				"available": true,
+				"grams": 350,
+				"sku": ""
+			},
+			{
+				"id": 49519822995594,
+				"title": "Pack of 2",
+				"price": 999,
+				"mrp": 1998,
+				"available": true,
+				"grams": 700,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-05-25T13:24:00+05:30"
+	},
+	{
+		"slug": "veda-slim-wood-glass",
+		"title": "Veda Slim Vijaysar Wood Glass",
+		"descriptionHtml": "<h1 style=\"text-align: center;\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" data-pf-type=\"Heading2\"><img alt=\"\" src=\"/desc/veda-slim-wood-glass-0.jpg\"></h1>\n<p> </p>\n<p><img src=\"/desc/veda-slim-wood-glass-1.png\" alt=\"\"></p>\n<p> </p>\n<p><img alt=\"\" src=\"/desc/veda-slim-wood-glass-2.png\"></p>\n<h1 style=\"text-align: center;\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" data-pf-type=\"Heading2\"><br></h1>\n<h1 style=\"text-align: center;\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" data-pf-type=\"Heading2\"><br></h1>\n<h1 style=\"text-align: center;\" class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" data-pf-type=\"Heading2\">HOW TO USE?</h1>\n<p><img alt=\"\" src=\"/desc/veda-slim-wood-glass-3.jpg\"></p>\n<p> </p>\n<h4 class=\"sc-cyRdfs qmQNK pf-120_ pf-heading-1-h4\" data-pf-type=\"Heading2\"><span class=\"pf-paragraph-content\"><strong>STEP 1: FILL VIJAYSAR WOOD GLASS WITH DRINKING WATER</strong><br> <br>Pour drinking water in glass and let water infuse overnight<br><br><strong>STEP 2: CONSUME</strong><br><br>Drink infused water twice daily on an empty stomach in the morning and half an hour before dinner<br><br><strong>STEP 3: REGULAR INTAKE</strong><br><br>Consume daily for at least 3 months. Must use new tumbler after 3 months<br><br>(Dosage may be varied as prescribed by a professional/physician)<br><br><em>Note: Safe With your Regular routine Vijaysar Glass can be taken with other treatment as well.</em></span></h4>\n<p> </p>\n<p><span class=\"pf-paragraph-content\"><em><img alt=\"\" src=\"/desc/veda-slim-wood-glass-4.jpg\"></em></span></p>\n<p> </p>",
+		"vendor": "My Store",
+		"tags": [],
+		"images": [
+			"/products/veda-slim-wood-glass-0.jpg",
+			"/products/veda-slim-wood-glass-1.jpg",
+			"/products/veda-slim-wood-glass-2.jpg",
+			"/products/veda-slim-wood-glass-3.jpg",
+			"/products/veda-slim-wood-glass-4.jpg",
+			"/products/veda-slim-wood-glass-5.jpg",
+			"/products/veda-slim-wood-glass-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719909425290,
+				"title": "Default Title",
+				"price": 699,
+				"mrp": 1398,
+				"available": true,
+				"grams": 400,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-05-25T13:23:51+05:30"
+	},
+	{
+		"slug": "activated-carbon-water-faucet-mount-filter-assorted-color",
+		"title": "Ayush Jal: The 6-Layer Ayurvedic Water Wellness System",
+		"descriptionHtml": "<h1 style=\"text-align: center;\" data-path-to-node=\"2\"><b data-index-in-node=\"0\" data-path-to-node=\"2\"><img alt=\"\" src=\"/desc/activated-carbon-water-faucet-mount-filter-assorted-color-0.jpg\"></b></h1>\n<h1 style=\"text-align: center;\" data-path-to-node=\"2\"><b data-index-in-node=\"0\" data-path-to-node=\"2\">Ayush Jal: The 6-Layer Ayurvedic Water Wellness System</b></h1>\n<p> </p>\n<p data-path-to-node=\"3\"><b data-index-in-node=\"0\" data-path-to-node=\"3\">Transform your kitchen tap into a source of healing and vitality.</b> Upgrade your daily hydration with <b data-index-in-node=\"100\" data-path-to-node=\"3\">Ayush Jal</b>, a revolutionary faucet filter that blends modern filtration technology with the ancient wisdom of Ayurveda. Designed with a transparent body, this device lets you see the purification process in action as water passes through <b data-index-in-node=\"337\" data-path-to-node=\"3\">6 distinct layers of mineral stones</b>, infusing every drop with health-boosting properties.</p>\n<h3 data-path-to-node=\"4\"><b data-index-in-node=\"0\" data-path-to-node=\"4\">Why Choose Ayush Jal?</b></h3>\n<p data-path-to-node=\"5\">Ordinary tap water merely hydrates; Ayush Jal heals. By enriching your water with essential minerals and alkaline properties, this filter supports a holistic healthy lifestyle right from your kitchen sink.</p>\n<p data-path-to-node=\"5\"><img alt=\"\" src=\"/desc/activated-carbon-water-faucet-mount-filter-assorted-color-1.jpg\"></p>\n<h3 data-path-to-node=\"6\"><b data-index-in-node=\"0\" data-path-to-node=\"6\">Key Health Benefits</b></h3>\n<ul data-path-to-node=\"7\">\n<li>\n<p data-path-to-node=\"7,0,0\"><b data-index-in-node=\"0\" data-path-to-node=\"7,0,0\">🩸 Supports Blood Sugar Management:</b> The mineral infusion helps optimize the body's natural absorption processes, aiding in the maintenance of healthy sugar levels.</p>\n</li>\n<li>\n<p data-path-to-node=\"7,1,0\"><b data-index-in-node=\"0\" data-path-to-node=\"7,1,0\">❤️ Blood Pressure Support:</b> Promotes superior hydration and mineral balance, which are essential for maintaining healthy blood pressure regulation.</p>\n</li>\n<li>\n<p data-path-to-node=\"7,2,0\"><b data-index-in-node=\"0\" data-path-to-node=\"7,2,0\">⚖️ Aids in Natural Weight Loss:</b> Helps alkalize your water, which can boost metabolism and assist the body in flushing out acidic toxins effectively.</p>\n</li>\n</ul>\n<h3 data-path-to-node=\"8\"><b data-index-in-node=\"0\" data-path-to-node=\"8\"><img alt=\"\" src=\"/desc/activated-carbon-water-faucet-mount-filter-assorted-color-2.png\"></b></h3>\n<h3 data-path-to-node=\"8\"><b data-index-in-node=\"0\" data-path-to-node=\"8\">Product Features</b></h3>\n<ul data-path-to-node=\"9\">\n<li>\n<p data-path-to-node=\"9,0,0\"><b data-index-in-node=\"0\" data-path-to-node=\"9,0,0\">6-Stage Mineral Filtration:</b> A visible, multi-layered system that purifies water while adding essential Ayurvedic minerals.</p>\n</li>\n<li>\n<p data-path-to-node=\"9,1,0\"><b data-index-in-node=\"0\" data-path-to-node=\"9,1,0\">Universal Fit:</b> Equipped with a sturdy adjustable metal clamp and silicone grip to fit most standard kitchen taps easily.</p>\n</li>\n<li>\n<p data-path-to-node=\"9,2,0\"><b data-index-in-node=\"0\" data-path-to-node=\"9,2,0\">See-Through Design:</b> The clear casing builds trust by allowing you to monitor the condition of the filter layers and see the filtration happening in real-time.</p>\n</li>\n<li>\n<p data-path-to-node=\"9,3,0\"><b data-index-in-node=\"0\" data-path-to-node=\"9,3,0\">Easy Installation:</b> No plumber required—simply attach, tighten, and enjoy pure, wellness-infused water instantly.</p>\n</li>\n</ul>\n<p><img alt=\"\" src=\"/desc/activated-carbon-water-faucet-mount-filter-assorted-color-3.jpg\"></p>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/activated-carbon-water-faucet-mount-filter-assorted-color-0.jpg",
+			"/products/activated-carbon-water-faucet-mount-filter-assorted-color-1.jpg",
+			"/products/activated-carbon-water-faucet-mount-filter-assorted-color-2.jpg",
+			"/products/activated-carbon-water-faucet-mount-filter-assorted-color-3.jpg",
+			"/products/activated-carbon-water-faucet-mount-filter-assorted-color-4.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719909949578,
+				"title": "Default Title",
+				"price": 1799,
+				"mrp": 3598,
+				"available": true,
+				"grams": 0,
+				"sku": "7004594907"
+			}
+		],
+		"published_at": "2026-05-22T12:18:24+05:30"
+	},
+	{
+		"slug": "tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1",
+		"title": "Tulsi Kanthi Mala With Hanuman Pendant for Men Wood Locket Set(Pack Of 1)",
+		"descriptionHtml": "<p>Product Name - Tulsi Kanthi Mala With Hanuman Pendant for Men Wood Locket Set(Pack Of 1)</p><p> Package Contain - Pack of 1</p><p> Material - Others</p><p> Weight - <span style=\"color: black;\">200 </span></p><p> L-B-H - <span style=\"color: black;\">10*9*12</span></p><br><img src=\"/desc/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-0.jpg\"><br><img src=\"/desc/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-1.jpg\"><br><img src=\"/desc/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-2.jpg\"><br><img src=\"/desc/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-3.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-0.jpg",
+			"/products/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-1.jpg",
+			"/products/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-2.jpg",
+			"/products/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-3.jpg",
+			"/products/tulsi-kanthi-mala-with-hanuman-pendant-for-men-wood-locket-setpack-of-1-4.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719910015114,
+				"title": "Default Title",
+				"price": 899,
+				"mrp": 1798,
+				"available": true,
+				"grams": 0,
+				"sku": "5218508844"
+			}
+		],
+		"published_at": "2026-05-22T12:18:06+05:30"
+	},
+	{
+		"slug": "tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set",
+		"title": "ShivaStore™ Blessed Tulsi Jap Counter",
+		"descriptionHtml": "<h1 style=\"text-align: center;\" data-end=\"189\" data-start=\"151\"><img alt=\"\" src=\"/desc/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-0.jpg\"></h1>\n<h1 style=\"text-align: center;\" data-end=\"189\" data-start=\"151\">Shankh-Shaped Digital Jap Counter</h1>\n<h2 style=\"text-align: center;\" data-end=\"245\" data-start=\"190\"><strong data-end=\"245\" data-start=\"190\">Bring Focus, Devotion &amp; Ease to Your Daily Chanting</strong></h2>\n<p style=\"text-align: center;\" data-end=\"574\" data-start=\"247\">Enhance your spiritual practice with this beautifully designed <strong data-end=\"347\" data-start=\"310\">Shankh-Shaped Digital Jap Counter</strong>, crafted to help you chant with complete focus and peace. Inspired by the sacred shankh, this counter blends traditional symbolism with modern convenience, making it an ideal companion for mantra jaap, meditation, and sadhana.</p>\n<p style=\"text-align: center;\" data-end=\"731\" data-start=\"576\">Whether you are a beginner or a regular practitioner, this digital jap counter ensures you never lose count, so your mind stays fully immersed in devotion.</p>\n<p style=\"text-align: center;\"> </p>\n<p><img alt=\"\" src=\"/desc/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-1.jpg\"></p>\n<h3 style=\"text-align: left;\" data-end=\"768\" data-start=\"738\">🌸 Key Features &amp; Benefits</h3>\n<p style=\"text-align: left;\" data-end=\"936\" data-start=\"770\">✔ <strong data-end=\"796\" data-start=\"772\">Sacred Shankh Design</strong><br data-end=\"799\" data-start=\"796\">The shankh (conch) is a symbol of purity, positivity, and divine energy. Its elegant shape adds a spiritual touch to your daily practice.</p>\n<p style=\"text-align: left;\" data-end=\"1081\" data-start=\"938\">✔ <strong data-end=\"978\" data-start=\"940\">Smooth &amp; Accurate Digital Counting</strong><br data-end=\"981\" data-start=\"978\">Easily track each mantra with a gentle button press—no beads to slip, no miscounts, no distractions.</p>\n<p style=\"text-align: left;\" data-end=\"1208\" data-start=\"1083\">✔ <strong data-end=\"1114\" data-start=\"1085\">Distraction-Free Chanting</strong><br data-end=\"1117\" data-start=\"1114\">Frees your mind from counting, allowing deeper concentration, mindfulness, and inner peace.</p>\n<p data-end=\"1345\" data-start=\"1210\">✔ <strong data-end=\"1242\" data-start=\"1212\">Comfortable &amp; Easy to Hold</strong><br data-end=\"1245\" data-start=\"1242\">Ergonomically designed to fit naturally in your palm, making it suitable for long chanting sessions.</p>\n<p> </p>\n<p><img alt=\"\" src=\"/desc/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-2.jpg\" style=\"display: block; margin-left: auto; margin-right: auto;\"></p>\n<h3 data-end=\"2073\" data-start=\"2056\">🕉️ Ideal For</h3>\n<ul data-end=\"2300\" data-start=\"2075\">\n<li data-end=\"2100\" data-start=\"2075\">\n<p data-end=\"2100\" data-start=\"2077\">Daily mantra chanting</p>\n</li>\n<li data-end=\"2133\" data-start=\"2101\">\n<p data-end=\"2133\" data-start=\"2103\">Spiritual seekers &amp; devotees</p>\n</li>\n<li data-end=\"2169\" data-start=\"2134\">\n<p data-end=\"2169\" data-start=\"2136\">Yoga &amp; meditation practitioners</p>\n</li>\n<li data-end=\"2236\" data-start=\"2170\">\n<p data-end=\"2236\" data-start=\"2172\">Gifting during festivals like Diwali, Navratri, Maha Shivratri</p>\n</li>\n<li data-end=\"2300\" data-start=\"2237\">\n<p data-end=\"2300\" data-start=\"2239\">Anyone seeking peace, mindfulness, and spiritual discipline</p>\n</li>\n</ul>\n<p><img alt=\"\" src=\"/desc/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-3.jpg\"></p>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-0.jpg",
+			"/products/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-1.jpg",
+			"/products/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-2.jpg",
+			"/products/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-3.jpg",
+			"/products/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-4.jpg",
+			"/products/tally-counting-machine-manual-finger-rotating-digital-tally-number-counting-machinemultipack-set-5.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719910047882,
+				"title": "Default Title",
+				"price": 399,
+				"mrp": 798,
+				"available": true,
+				"grams": 0,
+				"sku": "7185805549"
+			}
+		],
+		"published_at": "2026-05-22T12:17:58+05:30"
+	},
+	{
+		"slug": "sugar-balance-nabhi-oil",
+		"title": "Sugar Balance Nabhi Oil",
+		"descriptionHtml": "<p><img src=\"/desc/sugar-balance-nabhi-oil-0.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-1.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-2.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-3.png\" alt=\"\"><img src=\"/desc/sugar-balance-nabhi-oil-4.png\" alt=\"\"></p>",
+		"vendor": "jalveddd",
+		"tags": [],
+		"images": [
+			"/products/sugar-balance-nabhi-oil-0.jpg",
+			"/products/sugar-balance-nabhi-oil-1.jpg",
+			"/products/sugar-balance-nabhi-oil-2.jpg",
+			"/products/sugar-balance-nabhi-oil-3.jpg",
+			"/products/sugar-balance-nabhi-oil-4.jpg",
+			"/products/sugar-balance-nabhi-oil-5.jpg",
+			"/products/sugar-balance-nabhi-oil-6.jpg"
+		],
+		"variants": [
+			{
+				"id": 49554429870218,
+				"title": "Pack of 1",
+				"price": 689,
+				"mrp": 1378,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			},
+			{
+				"id": 49554429902986,
+				"title": "Pack of 2",
+				"price": 989,
+				"mrp": 1978,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-04-15T00:55:38+05:30"
+	},
+	{
+		"slug": "jelly-orange-seeds",
+		"title": "Jelly Orange Seeds",
+		"descriptionHtml": "<p>Product Name: Jelly Orange Seeds</p><p>Package Contain: Pack Of 1</p><p>Product Type - Seeds</p><p>Combo: Pack of 1</p><p>LBH - LBH - 20*15*10</p><p>Weight = 30 grams</p><p><br></p><br><img src=\"/desc/jelly-orange-seeds-0.jpg\"><br><img src=\"/desc/jelly-orange-seeds-1.jpg\"><br><img src=\"/desc/jelly-orange-seeds-2.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/jelly-orange-seeds-0.jpg",
+			"/products/jelly-orange-seeds-1.jpg",
+			"/products/jelly-orange-seeds-2.jpg",
+			"/products/jelly-orange-seeds-3.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913652362,
+				"title": "Default Title",
+				"price": 399,
+				"mrp": 798,
+				"available": true,
+				"grams": 0,
+				"sku": "6644587536"
+			}
+		],
+		"published_at": "2026-02-25T04:21:41+05:30"
+	},
+	{
+		"slug": "rose-primrose-seeds",
+		"title": "Rose Primrose Seeds",
+		"descriptionHtml": "<p>Product Name: Rose Primrose Seeds</p><p>Package Contain: Pack Of 1</p><p>Product Type - Seeds</p><p>Combo: Pack of 1</p><p>LBH - LBH - 20*15*10</p><p>Weight = 30 grams</p><p><br></p><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/rose-primrose-seeds-0.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913619594,
+				"title": "Default Title",
+				"price": 499,
+				"mrp": 998,
+				"available": true,
+				"grams": 0,
+				"sku": "4920845722"
+			}
+		],
+		"published_at": "2026-02-25T04:21:40+05:30"
+	},
+	{
+		"slug": "waterfall-tomato-seeds",
+		"title": "Waterfall Tomato Seeds",
+		"descriptionHtml": "<p>Product Name: Waterfall Tomato Seeds </p><p>Package Contain: Pack Of 1</p><p>Product Type - Seeds</p><p>Combo: Pack of 1</p><p>Weight - 300gram</p><p>LBH- <span style=\"color: rgb(51, 51, 51);\">? 15*10*5</span></p><p><br></p><br><img src=\"/desc/waterfall-tomato-seeds-0.jpg\"><br><img src=\"/desc/waterfall-tomato-seeds-1.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/waterfall-tomato-seeds-0.jpg",
+			"/products/waterfall-tomato-seeds-1.jpg",
+			"/products/waterfall-tomato-seeds-2.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913586826,
+				"title": "Default Title",
+				"price": 999,
+				"mrp": 1998,
+				"available": true,
+				"grams": 0,
+				"sku": "7604405734"
+			}
+		],
+		"published_at": "2026-02-25T04:21:39+05:30"
+	},
+	{
+		"slug": "giant-chrysanthemum-seeds",
+		"title": "Giant Chrysanthemum Seeds",
+		"descriptionHtml": "<p>Product Name: Giant Chrysanthemum Seeds</p><p>Package Contain: Pack Of 1</p><p>Product Type - Seeds</p><p>Combo: Pack of 1</p><p>LBH - LBH - 20*15*10</p><p>Weight = 30 grams</p><p><br></p><br><img src=\"/desc/giant-chrysanthemum-seeds-0.jpg\"><br><img src=\"/desc/giant-chrysanthemum-seeds-1.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/giant-chrysanthemum-seeds-0.jpg",
+			"/products/giant-chrysanthemum-seeds-1.jpg",
+			"/products/giant-chrysanthemum-seeds-2.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913521290,
+				"title": "Default Title",
+				"price": 199,
+				"mrp": 398,
+				"available": true,
+				"grams": 0,
+				"sku": "7889730789"
+			}
+		],
+		"published_at": "2026-02-25T04:21:39+05:30"
+	},
+	{
+		"slug": "lisianthus-seeds",
+		"title": "Lisianthus Seeds",
+		"descriptionHtml": "<p>Product Name: Lisianthus Seeds</p><p>Package Contains: Pack of 1</p><p>Combo: Pack of 1</p><p>LBH: 10*8*4 Centimeters</p><p>Weight: 20 grm</p><p><br></p><p>Lisianthus flowers are celebrated for their exquisite colors and graceful appearance. With shades ranging from soft pink and lavender to vibrant blue and rich violet, these flowers bring a touch of sophistication to any garden.</p><br><img src=\"/desc/lisianthus-seeds-0.jpg\"><br><img src=\"/desc/lisianthus-seeds-1.jpg\"><br><img src=\"/desc/lisianthus-seeds-2.jpg\"><br><img src=\"/desc/lisianthus-seeds-3.jpg\"><br><img src=\"/desc/lisianthus-seeds-4.jpg\"><br><img src=\"/desc/lisianthus-seeds-5.jpg\"><br><img src=\"/desc/lisianthus-seeds-6.jpg\"><br><img src=\"/desc/lisianthus-seeds-7.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/lisianthus-seeds-0.jpg",
+			"/products/lisianthus-seeds-1.jpg",
+			"/products/lisianthus-seeds-2.jpg",
+			"/products/lisianthus-seeds-3.jpg",
+			"/products/lisianthus-seeds-4.jpg",
+			"/products/lisianthus-seeds-5.jpg",
+			"/products/lisianthus-seeds-6.jpg",
+			"/products/lisianthus-seeds-7.jpg",
+			"/products/lisianthus-seeds-8.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913488522,
+				"title": "Default Title",
+				"price": 1499,
+				"mrp": 2998,
+				"available": true,
+				"grams": 0,
+				"sku": "6522812732"
+			}
+		],
+		"published_at": "2026-02-25T04:21:38+05:30"
+	},
+	{
+		"slug": "linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6",
+		"title": "Linear Roller Color Pens Highlighters with 6 Different Curve Shapes (Set of 6)",
+		"descriptionHtml": "<p><span style=\"background-color: rgba(0, 0, 0, 0.05);\">Product Description: </span>Linear Roller Color Pens Highlighters with 6 Different Curve Shapes (Set of 6)<span style=\"background-color: rgba(0, 0, 0, 0.05);\"> Package Contains: It has 6 Piece of </span>Linear Roller Color Pens<span style=\"background-color: rgba(0, 0, 0, 0.05);\"> Material: Plastic Color: As per availability Dimension: 14 X 7 x 2cm Weight: 200gm Additional Information: </span><span style=\"color: rgb(51, 51, 51);\">Our Curve Highlighter Markers Pen Set - 6 Vibrant Colors Fine Liner Pen Curve Highlighter Come with 6 pattern-colored curve pens, which lets you express yourself with exquisite mark lines and riots of color. The curve pens are made of high-quality materials, which makes our pens glide smoothly. These are fancy little markers here! The flowing highlighter pens are super colorful and fun to use. Perfect for arts and crafts, Projects, Coloring Books, Writing Journaling, Drawing, and Scrapbooks. Best birthday return gift party supplies option. Use Tips: 1. Fluorescent ink. Do not add other ink to the curved highlighter pens. 2. Not edible, keep the colored curve pens away from fire. 3. After writing, please cover and keep it properly to prevent volatilization. 4. It is forbidden to strike hard objects to avoid damage. pen set USE TIPS Here are some tips when using the curve pens: 1.Work well on slightly thicker paper.some thick paper can be padded at the bottom. 2.Because of the roller design, the pen should be perpendicular to the paper to get a complete pattern. 3.If the pattern is not very clear,you can press the pen head slightly to get a more complete pattern. 4.At the beginning, there was not much ink on the pen tip. You need to paint more times to get a more perfect pattern. 5.You can try to change the rolling direction of the wheel to find a smoother painting effect.</span></p><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-0.jpg\"><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-1.jpg\"><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-2.jpg\"><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-3.jpg\"><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-4.jpg\"><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-5.jpg\"><br><img src=\"/desc/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-6.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-0.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-1.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-2.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-3.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-4.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-5.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-6.jpg",
+			"/products/linear-roller-color-pens-highlighters-with-6-different-curve-shapes-set-of-6-7.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913455754,
+				"title": "Default Title",
+				"price": 849,
+				"mrp": 1698,
+				"available": true,
+				"grams": 0,
+				"sku": "6770282598"
+			}
+		],
+		"published_at": "2026-02-25T04:21:37+05:30"
+	},
+	{
+		"slug": "oval-green-crystal-pendant-necklace-set-with-bracelet",
+		"title": "Oval Green Crystal Pendant Necklace Set With Bracelet",
+		"descriptionHtml": "<p>Product Name: Oval Green Crystal Pendant Necklace Set With Bracelet\nPackage Contains: It has 1 Necklace Set with 1 Bracelet\nMaterial: Stainless Steel\nColor: Gold\nWork: Gold Plated\nOccasion: Casual\nCombo: Pack of 1\nIdeal for: Women\nWeight: 100</p><br><img src=\"/desc/oval-green-crystal-pendant-necklace-set-with-bracelet-0.jpg\"><br><img src=\"/desc/oval-green-crystal-pendant-necklace-set-with-bracelet-1.jpg\"><br><img src=\"/desc/oval-green-crystal-pendant-necklace-set-with-bracelet-2.jpg\"><br><img src=\"/desc/oval-green-crystal-pendant-necklace-set-with-bracelet-3.jpg\"><br>",
+		"vendor": "gbi5gu-r5",
+		"tags": [],
+		"images": [
+			"/products/oval-green-crystal-pendant-necklace-set-with-bracelet-0.jpg",
+			"/products/oval-green-crystal-pendant-necklace-set-with-bracelet-1.jpg",
+			"/products/oval-green-crystal-pendant-necklace-set-with-bracelet-2.jpg",
+			"/products/oval-green-crystal-pendant-necklace-set-with-bracelet-3.jpg",
+			"/products/oval-green-crystal-pendant-necklace-set-with-bracelet-4.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719913062538,
+				"title": "Default Title",
+				"price": 1899,
+				"mrp": 3798,
+				"available": true,
+				"grams": 0,
+				"sku": "4797694158"
+			}
+		],
+		"published_at": "2026-02-25T04:21:32+05:30"
+	},
+	{
+		"slug": "microfiber-cleaning-roll",
+		"title": "Microfiber Cleaning Roll (50 pieces)",
+		"descriptionHtml": "<div class=\"product__description rte quick-add-hidden\">\n<p><img alt=\"\" src=\"/desc/microfiber-cleaning-roll-0.jpg\"></p>\n<div id=\"layout-other-wrapper\">\n<div data-module-name=\"module_product_specification\" class=\"module_product_specification\" data-aplus-ae=\"x28_281aea\" data-spm-anchor-id=\"a2700.details.0.i51.41d836c0SbuHMH\">\n<div class=\"id-relative id-w-full\">\n<div class=\"J_module\">\n<div class=\"icbu-pc-images magic-0\">\n<div class=\"flex-layout-h\">\n<div class=\"text-wrapper magic-8\">\n<div data-spm-anchor-id=\"a2700.details-description.0.i1.27851HUt1HUtr4\" class=\"text-wrapper-left text-theme-light text-align-left\">\n<div class=\"text-content\">\n<p class=\"magic-11\"><span class=\"magic-12\"><img class=\"magic-26\" data-src=\"//sc04.alicdn.com/kf/Hcfd84d673d144ada832986930eeb0befZ/200243994/Hcfd84d673d144ada832986930eeb0befZ.jpg\" src=\"/desc/microfiber-cleaning-roll-1.webp\"></span></p>\n<p class=\"magic-11\"><span class=\"magic-12\"><img class=\"magic-26\" data-src=\"//sc04.alicdn.com/kf/Hbd01533faa2344dab2c6a1c6098dc56ac/200243994/Hbd01533faa2344dab2c6a1c6098dc56ac.jpg\" src=\"/desc/microfiber-cleaning-roll-2.webp\"></span></p>\n<p class=\"magic-11\"><span class=\"magic-12\"><img class=\"magic-26\" data-src=\"//sc04.alicdn.com/kf/H29df8ba63a354c6fb80d9a1be5f7fc3bd/200243994/H29df8ba63a354c6fb80d9a1be5f7fc3bd.jpg\" src=\"/desc/microfiber-cleaning-roll-3.webp\"></span><span class=\"magic-12\">Colorful Clenaing Cloth ,Colorful Life ---We are always on the way</span></p>\n</div>\n</div>\n</div>\n</div>\n</div>\n</div>\n<div class=\"J_module\">\n<div class=\"detail-decorate-json-renderer-container\">\n<div class=\"magic-17\">\n<div class=\"magic-18\">\n<div class=\"magic-19\"><br></div>\n</div>\n</div>\n</div>\n</div>\n<div class=\"J_module\">\n<div class=\"icbu-pc-detailManyImage magic-24\">\n<div class=\"magic-25\"><img class=\"magic-26\" data-src=\"//sc04.alicdn.com/kf/Hcb0e2fd97a5a42caa0e76c0adfe035c5t/200243994/Hcb0e2fd97a5a42caa0e76c0adfe035c5t.png\" src=\"/desc/microfiber-cleaning-roll-4.webp\"></div>\n</div>\n</div>\n</div>\n</div>\n</div>\n</div>",
+		"vendor": "My Store",
+		"tags": [],
+		"images": [
+			"/products/microfiber-cleaning-roll-0.jpg",
+			"/products/microfiber-cleaning-roll-1.jpg",
+			"/products/microfiber-cleaning-roll-2.jpg",
+			"/products/microfiber-cleaning-roll-3.jpg",
+			"/products/microfiber-cleaning-roll-4.jpg",
+			"/products/microfiber-cleaning-roll-5.jpg",
+			"/products/microfiber-cleaning-roll-6.jpg",
+			"/products/microfiber-cleaning-roll-7.jpg",
+			"/products/microfiber-cleaning-roll-8.jpg"
+		],
+		"variants": [
+			{
+				"id": 47719909851274,
+				"title": "1 Pair (50)",
+				"price": 599,
+				"mrp": 1198,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			},
+			{
+				"id": 47719909884042,
+				"title": "2 Pair (50+50)",
+				"price": 899,
+				"mrp": 1798,
+				"available": true,
+				"grams": 0,
+				"sku": ""
+			}
+		],
+		"published_at": "2026-02-25T04:21:20+05:30"
+	}
+]

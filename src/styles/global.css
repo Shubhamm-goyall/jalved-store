@@ -1,0 +1,58 @@
+@import "tailwindcss";
+html, body {
+  overflow-x: clip;
+	font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+/* Skip layout/paint work for long sections until they approach the viewport. */
+.jv-deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 900px;
+}
+
+/* Product description (image-heavy marketing HTML from the source listing). */
+.jv-prose img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+  margin: 0.75rem 0;
+}
+.jv-prose p {
+  margin: 0.5rem 0;
+}
+.jv-prose h1,
+.jv-prose h2,
+.jv-prose h3 {
+  font-weight: 700;
+  margin: 1rem 0 0.5rem;
+}
+.jv-prose ul {
+  list-style: disc;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+.jv-prose ol {
+  list-style: decimal;
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+.jv-prose li + li {
+  margin-top: 0.35rem;
+}
+.jv-prose a {
+  color: #2f4a1f;
+  text-decoration: underline;
+}
+
+/* Header announcement marquee (rotating trust text). */
+@keyframes jv-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.jv-marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  animation: jv-marquee 22s linear infinite;
+  will-change: transform;
+}

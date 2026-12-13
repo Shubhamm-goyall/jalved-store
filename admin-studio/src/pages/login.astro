@@ -1,0 +1,76 @@
+---
+import '../styles/global.css';
+import { studioPath } from '../lib/base';
+
+const requested = Astro.url.searchParams.get('next') || '/';
+const next = requested.startsWith('/') && !requested.startsWith('//') ? requested : '/';
+const invalid = Astro.url.searchParams.get('error') === 'invalid';
+---
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex,nofollow,noarchive" />
+		<link rel="icon" href={studioPath('/favicon.svg')} type="image/svg+xml" />
+		<meta name="theme-color" content="#16241c" />
+		<title>Sign in · JalVed Admin Studio</title>
+		<style>
+			body { min-height: 100vh; display: grid; place-items: center; padding: 22px; background: #16241c; }
+			.login-frame { width: min(100%, 880px); min-height: 520px; display: grid; grid-template-columns: 1.08fr .92fr; overflow: hidden; border: 1px solid rgb(255 255 255 / .13); border-radius: 24px; background: var(--paper); box-shadow: 0 35px 100px rgb(0 0 0 / .28); }
+			.login-story { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 42px; overflow: hidden; background: #203d2b; color: white; }
+			.login-story::before { content: ""; position: absolute; width: 420px; height: 420px; right: -245px; bottom: -210px; border: 75px solid rgb(185 214 163 / .10); border-radius: 50%; }
+			.login-story::after { content: ""; position: absolute; width: 180px; height: 180px; right: 32px; top: 58px; border: 1px solid rgb(255 255 255 / .09); border-radius: 50%; }
+			.login-brand { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; }
+			.login-brand .brand-mark { width: 43px; height: 43px; }
+			.login-brand strong { display: block; font: 600 17px/1.2 Georgia, serif; }
+			.login-brand span:last-child { display: block; margin-top: 3px; color: #a9bcad; font-size: 9px; letter-spacing: .15em; text-transform: uppercase; }
+			.story-copy { position: relative; z-index: 1; max-width: 340px; }
+			.story-copy p:first-child { margin: 0 0 11px; color: #bdd2b2; font-size: 9px; font-weight: 750; letter-spacing: .16em; text-transform: uppercase; }
+			.story-copy h1 { margin: 0; font: 500 34px/1.08 Georgia, serif; letter-spacing: -.025em; }
+			.story-copy h1 em { color: #c9dfaF; font-style: italic; }
+			.story-copy > p:last-child { max-width: 315px; margin: 17px 0 0; color: #b3c2b7; font-size: 11px; line-height: 1.65; }
+			.story-foot { position: relative; z-index: 1; display: flex; align-items: center; gap: 8px; color: #9caea1; font-size: 9px; }
+			.story-foot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #b9d6a3; box-shadow: 0 0 0 4px rgb(185 214 163 / .09); }
+			.login-form-side { display: flex; flex-direction: column; justify-content: center; padding: 48px; }
+			.form-eyebrow { margin: 0 0 6px; color: var(--forest-2); font-size: 9px; font-weight: 750; letter-spacing: .14em; text-transform: uppercase; }
+			.login-form-side h2 { margin: 0; font: 600 24px/1.2 Georgia, serif; }
+			.form-intro { margin: 10px 0 27px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+			.login-label { display: block; margin-bottom: 7px; color: var(--ink); font-size: 9px; font-weight: 700; }
+			.token-wrap { position: relative; }
+			.token-wrap input { height: 44px; padding-right: 42px; }
+			.login-fields { display: grid; gap: 13px; }
+			.remember-row { display: flex; align-items: flex-start; gap: 8px; margin-top: 13px; color: var(--muted); font-size: 9px; line-height: 1.45; cursor: pointer; }
+			.remember-row input { margin: 2px 0 0; accent-color: var(--forest); }
+			.reveal { position: absolute; inset: 5px 5px 5px auto; width: 34px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--faint); cursor: pointer; }
+			.reveal:hover { background: var(--paper-2); color: var(--ink); }
+			.reveal svg { width: 16px; }
+			.login-submit { width: 100%; height: 43px; margin-top: 12px; }
+			.login-note { display: flex; gap: 8px; margin-top: 18px; padding-top: 17px; border-top: 1px solid var(--line); color: var(--faint); font-size: 8px; line-height: 1.5; }
+			.login-note svg { width: 14px; flex: 0 0 auto; color: var(--forest-2); }
+			.login-error { margin: 0 0 14px; padding: 9px 10px; border: 1px solid #e0b6b2; border-radius: 8px; background: var(--red-bg); color: var(--red); font-size: 9px; }
+			@media (max-width: 720px) { .login-frame { min-height: 0; grid-template-columns: 1fr; } .login-story { min-height: 225px; padding: 28px; } .story-copy { margin-top: 40px; } .story-copy h1 { font-size: 28px; } .story-copy > p:last-child, .story-foot { display: none; } .login-form-side { padding: 30px 28px 34px; } }
+		</style>
+	</head>
+	<body>
+		<main class="login-frame">
+			<section class="login-story" aria-labelledby="studio-story">
+				<div class="login-brand"><span class="brand-mark" aria-hidden="true">JV</span><span><strong>JalVed</strong><span>Admin studio</span></span></div>
+				<div class="story-copy"><p>Calm command for commerce</p><h1 id="studio-story">See the whole operation.<br/><em>Change with control.</em></h1><p>Production reads stay isolated. Owner-only store actions use narrow APIs and leave an audit trail.</p></div>
+				<div class="story-foot">Production truth · audited owner actions</div>
+			</section>
+			<section class="login-form-side" aria-labelledby="login-heading">
+				<p class="form-eyebrow">Restricted access</p><h2 id="login-heading">Enter the studio</h2><p class="form-intro">Sign in with your Admin Studio username and password. Credentials are never placed in the URL or saved in browser-readable storage.</p>
+				{invalid && <p class="login-error" role="alert">That username or password was not accepted. Check both and try again.</p>}
+				<form method="post" action={studioPath('/api/session')}>
+					<input type="hidden" name="next" value={next} />
+					<div class="login-fields"><div><label class="login-label" for="username">Username</label><input class="input" id="username" name="username" type="text" autocomplete="username" required autofocus /></div><div><label class="login-label" for="password">Password</label><div class="token-wrap"><input class="input" id="password" name="password" type="password" autocomplete="current-password" required /><button class="reveal" id="reveal" type="button" aria-label="Show password"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div></div>
+					<label class="remember-row"><input name="remember" type="checkbox" value="yes" checked /><span>Keep me signed in on this browser for 30 days. Only a secure HttpOnly session cookie is stored—never the password.</span></label>
+					<button class="button button-primary login-submit" type="submit">Continue to Admin Studio</button>
+				</form>
+				<p class="login-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Remembered sessions expire after 30 days; otherwise after eight hours. Production reads remain isolated; only owners can invoke explicitly allowlisted, audited store actions.</span></p>
+			</section>
+		</main>
+		<script src={studioPath('/scripts/login.js')} defer></script>
+	</body>
+</html>

@@ -1,0 +1,937 @@
+---
+import Base from '../../layouts/Base.astro';
+import { formatPrice, computeDiscountPct, type Product } from '../../lib/format';
+import { optimizeDescriptionImages, optimizedImageSrc, optimizedImageSrcset } from '../../lib/images';
+import { getCatalog } from '../../lib/catalog';
+import { ONLINE_PAYMENTS_ENABLED } from '../../lib/payment-availability';
+import { formatPrepaidButtonLabel, normalizeCatalogPageConfig } from '../../lib/catalog-page';
+
+export const prerender = false;
+
+const allProducts = await getCatalog() as Product[];
+const product = allProducts.find((entry) => entry.slug === String(Astro.params.slug || ''));
+if (!product) return new Response('Product not found.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+const pageConfig = normalizeCatalogPageConfig(product.pageConfig, product.title);
+
+const variants = product.variants;
+const isPatchKit = product.slug === 'sugar-balance-nabhi-patch-kit';
+const isPortraitProduct = product.slug === 'sugar-control-powder';
+const formatRs = (value: number) => `Rs. ${Number(value).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+const firstVariant = variants[0];
+const configuredPrepaidDiscountFor = (variant: (typeof variants)[number]) =>
+	Number.isFinite(variant.prepaidDiscount) ? Math.max(0, Number(variant.prepaidDiscount)) : 100;
+const whatsappRecoveryOffer = ONLINE_PAYMENTS_ENABLED && Astro.url.searchParams.get('recovery') === 'wa100';
+const prepaidDiscountFor = (variant: (typeof variants)[number]) =>
+	whatsappRecoveryOffer ? 100 : configuredPrepaidDiscountFor(variant);
+const displayVariantTitle = (variant: (typeof variants)[number], index: number) =>
+	isPatchKit ? `Pack of ${index + 1}` : variant.title;
+const firstPrepaidDiscount = prepaidDiscountFor(firstVariant);
+const checkoutProduct = whatsappRecoveryOffer || isPatchKit
+	? {
+			...product,
+			variants: variants.map((variant, index) => ({
+				...variant,
+				title: displayVariantTitle(variant, index),
+				...(whatsappRecoveryOffer ? { prepaidDiscount: 100 } : {}),
+			})),
+		}
+	: product;
+const requestedRecoveryVariant = (Astro.url.searchParams.get('variant') || '').trim();
+const recoveryVariant = variants.find((variant) => String(variant.id) === requestedRecoveryVariant) || firstVariant;
+const bestVariant = variants[variants.length - 1];
+const bestPackQty = isPatchKit
+	? variants.length
+	: Math.max(1, parseInt((bestVariant.title.match(/\d+/) || ['1'])[0], 10) || variants.length);
+const bestBulkSave = bestPackQty * firstVariant.price - bestVariant.price;
+const bestVariantSave = bestBulkSave > 0
+	? bestBulkSave
+	: Math.max((bestVariant.mrp || bestVariant.price) - bestVariant.price, 0);
+const discountPct = computeDiscountPct(firstVariant.price, firstVariant.mrp);
+
+const related = allProducts.filter((p) => p.slug !== product.slug).slice(0, 8);
+
+const fallbackDescription = whatsappRecoveryOffer
+	? `${product.title} — complete your prepaid order with ₹100 already saved.`
+	: `${product.title} — Ayurvedic wellness product from JalVed Store. Cash on Delivery available. Order now at ${formatPrice(firstVariant.price)}.`;
+const description = pageConfig.seoDescription || fallbackDescription;
+const metaNoscriptViewContent = `/api/meta/noscript?event_name=ViewContent&slug=${encodeURIComponent(product.slug)}&path=${encodeURIComponent(`/products/${product.slug}/`)}`;
+const heroImage = optimizedImageSrc(product.images[0], 900);
+const heroImageSrcset = optimizedImageSrcset(product.images[0]);
+const heroImageSizes = '(max-width: 512px) 90vw, 460px';
+
+// Show the description block when it has any real content — text OR images
+// (many products have image-only marketing descriptions).
+const hasDescription =
+	!!product.descriptionHtml &&
+	(/<img/i.test(product.descriptionHtml) || /[a-zA-Z]{3,}/.test(product.descriptionHtml.replace(/<[^>]*>/g, ' ').trim()));
+const optimizedDescriptionHtml = hasDescription ? optimizeDescriptionImages(product.descriptionHtml) : '';
+
+const trustBadges = pageConfig.trustBadges;
+
+// Customer testimonials — matched to the product family by title keyword
+// (same rule as shipping weights): "oil" → nabhi-oil set, "glass" → wood-glass
+// set, anything else → the generic store set.
+const oilReviews = [
+	{ name: 'Rajesh Kumar', text: 'Raat ko sone se pehle nabhi pe 2-3 boond lagata hoon. Ek mahine se use kar raha hoon aur sach mein accha feel ho raha hai.' },
+	{ name: 'Sunita Devi', text: 'Mere pati sugar ke patient hain, unke liye mangwaya tha. Roz use karte hain, unko bahut accha lag raha hai.' },
+	{ name: 'Amit Verma', text: 'Oil bilkul pure lagta hai, smell se hi pata chal jaata hai. Nabhi pe lagana easy hai aur chipchipa bhi nahi hai.' },
+	{ name: 'Kavita Joshi', text: 'Main roz raat ko lagati hoon, neend bhi acchi aane lagi hai. Desi nuskha hai par sach mein kaam ka hai.' },
+	{ name: 'Vikram Singh', text: 'Papa ke liye order kiya tha, unhe Ayurvedic cheezein pasand hain. Bottle packing solid thi, ek boond bhi leak nahi hui.' },
+	{ name: 'Neha Gupta', text: 'Pehle doubt tha ki nabhi pe oil lagane se kya hoga, par 3 hafte mein khud farak mehsoos kiya. Ab regular use karti hoon.' },
+	{ name: 'Ramesh Patel', text: 'Chhote sheher mein bhi 4 din mein delivery ho gayi. Oil ki quality first class hai, bilkul asli jadi-booti wali khushboo.' },
+	{ name: 'Priya Sharma', text: 'COD pe mangwaya tha isliye risk nahi laga. Oil accha hai, ek bottle kaafi chalti hai kyunki boond boond hi lagti hai.' },
+	{ name: 'Manoj Yadav', text: 'Dost ne bataya tha is oil ke baare mein. Ab main khud sabko recommend karta hoon, seedha nabhi pe lagao aur so jao.' },
+	{ name: 'Anjali Mehta', text: 'Ye mera second bottle hai, pehla khatam hone se pehle hi order kar diya. Mummy papa dono use karte hain ab.' },
+];
+const glassReviews = [
+	{ name: 'Suresh Gupta', text: 'Raat ko paani bhar ke rakhta hoon aur subah khali pet peeta hoon. Vijaysar ka asli taste aata hai paani mein.' },
+	{ name: 'Meena Sharma', text: 'Mere sasur ji ke liye liya tha, wo pehle vijaysar ki lakdi bhigote the. Ab glass se hi kaam ho jaata hai, easy hai.' },
+	{ name: 'Rakesh Verma', text: 'Wood ekdum asli hai, paani ka rang bhi halka badal jaata hai overnight. Purane zamane ka nuskha modern style mein.' },
+	{ name: 'Lakshmi Iyer', text: 'Subah khali pet is glass ka paani peene ki aadat ban gayi hai. Do mahine ho gaye, khud ko fresh feel karti hoon.' },
+	{ name: 'Harish Patel', text: 'Sugar ke liye dadaji vijaysar use karte the, wahi cheez ab glass mein mil gayi. Quality dekh ke khushi hui.' },
+	{ name: 'Pooja Singh', text: 'Glass dikhne mein bhi sundar hai aur wood ki khushboo bhi aati hai. Papa roz iska paani peete hain.' },
+	{ name: 'Dinesh Kumar', text: 'Pehle laga mehenga hai, par ek baar lo toh saalon chalta hai. Roz raat ko paani bharo, subah pi lo — simple.' },
+	{ name: 'Savita Devi', text: 'COD pe order kiya tha, packing mein wood ka glass bilkul safe aaya. Ab pura ghar isi ka paani peeta hai.' },
+	{ name: 'Nitin Joshi', text: 'Office mein bhi le jaata hoon. Natural wood hai, koi coating nahi — paani mein halka kadwa taste aata hai jo asli hone ki nishani hai.' },
+	{ name: 'Rekha Malhotra', text: 'Mummy ke liye second glass order kiya hai, pehla unki behen le gayi! Ghar mein sabko pasand aa gaya.' },
+];
+const genericReviews = [
+	{ name: 'Rajesh Kumar', text: 'Delivery time pe ho gayi aur packing bhi ekdum solid thi. Product bilkul original laga, main toh khush hoon.' },
+	{ name: 'Priya Sharma', text: 'Pehle thoda doubt tha online order karne mein, par quality dekh ke saare doubts khatam ho gaye. Paisa vasool!' },
+	{ name: 'Amit Verma', text: 'Use karte hue 2 hafte ho gaye hain, results dikhne lage hain. Family ko bhi recommend kar diya hai.' },
+	{ name: 'Sunita Devi', text: 'COD ka option tha isliye order kiya tha. Product accha nikla aur delivery wale bhaiya bhi polite the.' },
+	{ name: 'Vikram Singh', text: 'Genuine product hai aur market se sasta bhi mil gaya. Ab se order yahi se karunga.' },
+	{ name: 'Neha Gupta', text: 'Mummy ke liye mangwaya tha, unko bahut pasand aaya. Packing dekh ke hi lag gaya tha ki premium cheez hai.' },
+	{ name: 'Ramesh Patel', text: 'Chhote sheher mein bhi 4 din ke andar delivery ho gayi. Quality first class hai, koi complaint nahi.' },
+	{ name: 'Kavita Joshi', text: 'Roz use kar rahi hoon aur farak saaf dikh raha hai. Support team ne bhi message ka turant reply diya.' },
+	{ name: 'Manoj Yadav', text: 'Doston ke kehne pe try kiya tha, ab khud sabko bata raha hoon. Bahut badhiya product hai bhai.' },
+	{ name: 'Anjali Mehta', text: 'Ye mera second order hai, pehla itna accha nikla tha. Ab toh is store pe pura trust ho gaya hai.' },
+];
+const titleLower = product.title.toLowerCase();
+const reviews = pageConfig.reviews.length ? pageConfig.reviews : titleLower.includes('oil') ? oilReviews : titleLower.includes('glass') ? glassReviews : genericReviews;
+const prepaidButtonLabel = (saving: number) => formatPrepaidButtonLabel(pageConfig.prepaidButtonLabel, saving);
+---
+
+<Base
+	title={pageConfig.seoTitle || `${product.title} | JalVed Store`}
+	description={description}
+	ogImage={product.images[0]}
+	preloadImage={heroImage}
+	preloadImageSrcset={heroImageSrcset}
+	preloadImageSizes={heroImageSizes}
+	catalogProducts={allProducts}
+	checkoutProducts={[checkoutProduct]}
+	accent={true}
+	prepaidOnly={whatsappRecoveryOffer}
+>
+	<noscript><img src={metaNoscriptViewContent} alt="" width="1" height="1" class="absolute h-px w-px opacity-0" aria-hidden="true" /></noscript>
+	<main class="mx-auto max-w-lg pb-8">
+		<!-- 1. Image carousel: full-width square + thumbnail strip with chevrons -->
+		<section class="mt-3 px-4">
+			<div
+				id="jv-carousel"
+				class="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+			>
+				{
+					product.images.map((src, i) => (
+						<div class="flex w-full flex-none snap-center justify-center">
+							<div class="relative aspect-square w-[90%] overflow-hidden rounded-2xl bg-[#f5f5f1]">
+								{
+									i > 0 && (
+										<img
+											src={optimizedImageSrc(src, 160)}
+											alt=""
+											aria-hidden="true"
+											width="160"
+											height="160"
+											loading="eager"
+											fetchpriority="low"
+											decoding="async"
+											class:list={[
+												'absolute inset-0 h-full w-full scale-[1.01]',
+												isPortraitProduct ? 'bg-white object-contain' : 'object-cover',
+											]}
+										/>
+									)
+								}
+								<img
+									src={optimizedImageSrc(src, 900)}
+									srcset={optimizedImageSrcset(src)}
+									sizes={heroImageSizes}
+									alt={`${product.title} — image ${i + 1}`}
+									width="1000"
+									height="1000"
+									data-jv-gallery-image
+									class:list={[
+										'relative z-10 h-full w-full text-transparent',
+										isPortraitProduct ? 'bg-white object-contain' : 'object-cover',
+									]}
+									loading="eager"
+									fetchpriority={i === 0 ? 'high' : 'low'}
+									decoding={i === 0 ? 'auto' : 'async'}
+								/>
+							</div>
+						</div>
+					))
+				}
+			</div>
+			{
+				product.images.length > 1 && (
+					<div class="mt-3 flex items-center gap-1.5">
+						<button
+							type="button"
+							id="jv-carousel-prev"
+							aria-label="Previous image"
+							class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-[#111] active:bg-black/5"
+						>
+							<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path d="M15 6l-6 6 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+						</button>
+						<div
+							id="jv-thumbs"
+							class="flex flex-1 justify-center gap-2 overflow-x-auto px-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+						>
+							{product.images.map((src, i) => (
+								<button
+									type="button"
+									class="jv-thumb h-[4.5rem] w-[4.5rem] flex-none overflow-hidden rounded-xl border-2 transition-colors data-[on=true]:border-[#2f4a1f] data-[on=false]:border-black/10"
+									data-idx={i}
+									data-on={i === 0 ? 'true' : 'false'}
+									aria-label={`View image ${i + 1}`}
+								>
+									<img src={optimizedImageSrc(src, 160)} alt="" width="120" height="120" loading="lazy" decoding="async" fetchpriority="low" class="h-full w-full object-cover" />
+								</button>
+							))}
+						</div>
+						<button
+							type="button"
+							id="jv-carousel-next"
+							aria-label="Next image"
+							class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-[#111] active:bg-black/5"
+						>
+							<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path d="M9 6l6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+						</button>
+					</div>
+				)
+			}
+
+			<!-- Limited Time Deal -->
+			<div class="mt-4 flex justify-center">
+				<span class:list={[
+					'border-2 px-3 py-1 text-sm font-extrabold uppercase tracking-wide',
+					whatsappRecoveryOffer ? 'border-[#28734a] bg-[#eff8f1] text-[#28734a]' : 'border-[#C52C2C] text-[#C52C2C]',
+				]}>
+					{whatsappRecoveryOffer ? '₹100 WhatsApp Saving Applied' : pageConfig.promoBadge}
+				</span>
+			</div>
+		</section>
+
+		<div class="px-4">
+			<!-- 2. Title -->
+			<h1 class="mt-4 text-2xl font-extrabold leading-tight tracking-tight text-[#111]">
+				{product.title}
+			</h1>
+			{pageConfig.subtitle && <p class="mt-2 text-base leading-relaxed text-[#687064]">{pageConfig.subtitle}</p>}
+
+			<!-- 3. High-contrast price treatment based on the supplied reference. -->
+			<div class="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-2">
+				<span id="jv-price" class="text-2xl font-black leading-none tracking-tight text-[#080b20]">{formatRs(firstVariant.price)}</span>
+				{
+					discountPct !== null && (
+						<span id="jv-mrp" class="text-base font-bold text-gray-500 line-through decoration-2">
+							{formatRs(firstVariant.mrp as number)}
+						</span>
+					)
+				}
+				{
+					discountPct !== null && (
+					<div
+						id="jv-discount-pill"
+						class="inline-flex items-center rounded-lg bg-[#fff0f0] px-2.5 py-1.5 text-sm font-black text-[#d71919]"
+					>
+						<span id="jv-discount-pct">{discountPct}</span>% off
+					</div>
+				)
+				}
+			</div>
+			{
+				ONLINE_PAYMENTS_ENABLED && (
+					<p class="mt-2.5 text-base font-extrabold leading-tight text-[#28734a]">
+						Pay online — save Rs. <span id="jv-online-offer-saving">{firstPrepaidDiscount}</span>: <span id="jv-online-offer-price">{formatRs(Math.max(firstVariant.price - firstPrepaidDiscount, 0))}</span>
+					</p>
+				)
+			}
+
+			<!-- 4. Select Pack -->
+			{
+				variants.length > 1 && (
+					<div id="jv-variant-selector" class="mt-6">
+						<p class="mb-3 text-sm font-bold text-[#111]">{pageConfig.variantLabel}</p>
+						<div
+							id="jv-variant-pills"
+							class:list={['flex gap-2', isPatchKit ? 'w-full flex-nowrap' : 'flex-wrap']}
+						>
+							{variants.map((v, i) => {
+								const isBest = variants.length > 1 && i === variants.length - 1;
+								const packQty = isPatchKit ? i + 1 : parseInt((v.title.match(/\d+/) || ['1'])[0], 10) || i + 1;
+								const dPct = v.mrp && v.mrp > v.price ? Math.round((1 - v.price / v.mrp) * 100) : 0;
+								const bulkSave = i > 0 ? packQty * variants[0].price - v.price : 0;
+								const sub = i === 0 ? `${formatPrice(v.price)} · ${dPct}% off` : bulkSave > 0 ? `${formatPrice(v.price)} · save ${formatPrice(bulkSave)}` : formatPrice(v.price);
+								return (
+									<button
+										type="button"
+										class:list={[
+											'jv-variant-pill group relative rounded-xl border-2 py-2 text-center leading-tight transition-colors',
+											isPatchKit ? 'min-w-0 flex-1 px-1.5' : 'min-w-[5.5rem] flex-none px-3',
+											'data-[selected=true]:border-black data-[selected=true]:bg-black data-[selected=true]:text-white',
+											'data-[selected=false]:bg-[#fbfaf6]',
+											isBest ? 'data-[selected=false]:border-[#c9a24b]' : 'data-[selected=false]:border-black/15',
+										]}
+										data-selected={i === 0 ? 'true' : 'false'}
+										data-variant-id={v.id}
+										data-price={v.price}
+										data-mrp={v.mrp ?? ''}
+										data-title={displayVariantTitle(v, i)}
+										data-prepaid-discount={prepaidDiscountFor(v)}
+										data-patch-count={isPatchKit ? (i + 1) * 30 : undefined}
+										data-oil-ml={isPatchKit ? (i + 1) * 30 : undefined}
+									>
+										{isBest && (
+											<span class="absolute -top-2.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#2f4a1f] px-2 py-0.5 text-[10px] font-bold text-white">
+												Best value
+											</span>
+										)}
+										<span class:list={['block font-bold', isPatchKit ? 'whitespace-nowrap text-[12px] min-[360px]:text-[13px]' : 'text-sm']}>{displayVariantTitle(v, i)}</span>
+										<span class="block text-[10px] font-semibold text-[#2f4a1f] group-data-[selected=true]:text-white/75">{sub}</span>
+									</button>
+								);
+							})}
+						</div>
+					</div>
+				)
+			}
+
+			{
+				isPatchKit && (
+					<div
+						id="jv-patch-kit-facts"
+						class="mx-auto mt-2.5 grid w-full max-w-[21rem] grid-cols-3 overflow-hidden rounded-lg border border-[#e5e0d4] bg-[#fffefa] text-center text-[#171717]"
+						aria-label="Patch kit contents"
+					>
+						<div class="flex min-h-[3.5rem] flex-col items-center justify-center px-1 py-1.5">
+							<strong class="text-base font-extrabold leading-none"><span id="jv-patch-kit-oil-amount">30</span> ml</strong>
+							<span class="mt-1 text-[11px] leading-none">Oil bottle</span>
+						</div>
+						<div class="flex min-h-[3.5rem] flex-col items-center justify-center border-x border-[#e5e0d4] px-1 py-1.5">
+							<strong id="jv-patch-kit-count" class="text-base font-extrabold leading-none">30</strong>
+							<span class="mt-1 text-[11px] leading-none">Patches</span>
+						</div>
+						<div class="flex min-h-[3.5rem] flex-col items-center justify-center px-1 py-1.5">
+							<strong class="text-base font-extrabold leading-none">Fresh</strong>
+							<span class="mt-1 whitespace-nowrap text-[11px] leading-none">Patch each use</span>
+						</div>
+					</div>
+				)
+			}
+
+			<!-- 5. CTAs -->
+			<div class="mt-4 flex flex-col gap-3">
+				{!whatsappRecoveryOffer && <button
+						id="jv-cta-cod"
+						type="button"
+						data-slug={product.slug}
+						data-variant-id={firstVariant.id}
+						class="flex w-full items-center justify-center gap-2.5 rounded-xl bg-[#C52C2C] py-3.5 text-lg font-bold text-white active:opacity-90"
+					>
+						<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="9" cy="21" r="1" />
+							<circle cx="20" cy="21" r="1" />
+							<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+						</svg>
+						{pageConfig.codButtonLabel}
+					</button>}
+				{
+					ONLINE_PAYMENTS_ENABLED && (
+						<button
+							id="jv-cta-online"
+							type="button"
+							data-slug={product.slug}
+							data-variant-id={firstVariant.id}
+							class="w-full rounded-xl bg-[#1d2e24] px-4 py-2.5 text-center text-white active:opacity-90"
+						>
+							<span id="jv-hero-online-label" class="block text-lg font-bold">{prepaidButtonLabel(firstPrepaidDiscount)}</span>
+							<span class="mt-0.5 flex items-center justify-center gap-1 text-xs text-white/70">
+								₹<span id="jv-hero-online-price">{Math.max(firstVariant.price - firstPrepaidDiscount, 0)}</span> · Secured by
+								<img src="/brand/cashfree.svg" alt="Cashfree Payments" width="16" height="16" class="h-3.5 w-3.5" />
+								<span>Cashfree</span>
+							</span>
+						</button>
+					)
+				}
+			</div>
+
+			<!-- 6. Delivery timeline -->
+			{pageConfig.showDeliveryTimeline && <div class="mt-5 rounded-xl bg-[#f6f6f6] px-3 py-4">
+				<div class="flex items-center justify-between text-center">
+					<div class="flex flex-1 flex-col items-center gap-1">
+						<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<circle cx="9" cy="21" r="1" />
+							<circle cx="20" cy="21" r="1" />
+							<path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
+						</svg>
+						<span class="text-xs font-bold text-[#111]">{pageConfig.deliverySteps[0].label}</span>
+						<span class="jv-date text-xs text-gray-500" data-offset={pageConfig.deliverySteps[0].offsetDays}>—</span>
+					</div>
+					<span class="px-1 text-gray-300" aria-hidden="true">»</span>
+					<div class="flex flex-1 flex-col items-center gap-1">
+						<span aria-hidden="true" class="text-xl">✈️</span>
+						<span class="text-xs font-bold text-[#111]">{pageConfig.deliverySteps[1].label}</span>
+						<span class="jv-date text-xs text-gray-500" data-offset={pageConfig.deliverySteps[1].offsetDays}>—</span>
+					</div>
+					<span class="px-1 text-gray-300" aria-hidden="true">»</span>
+					<div class="flex flex-1 flex-col items-center gap-1">
+						<span aria-hidden="true" class="text-xl">📦</span>
+						<span class="text-xs font-bold text-[#111]">{pageConfig.deliverySteps[2].label}</span>
+						<span class="jv-date text-xs text-gray-500" data-offset={pageConfig.deliverySteps[2].offsetDays}>—</span>
+					</div>
+				</div>
+			</div>}
+
+			<!-- 7. Compact, distinct trust marks kept on one row at phone widths. -->
+			{pageConfig.showTrustBadges && <div class="mt-6 grid grid-cols-5 gap-1.5" aria-label="Store promises">
+				{
+					trustBadges.map((badge) => (
+						<div class="min-w-0 rounded-xl border border-[#dfe5d9] bg-[#f7f9f4] px-0.5 py-2 text-center" aria-label={`${badge.label} ${badge.detail}`}>
+							<span class="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[#20351f] text-white shadow-sm">
+								<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+									{badge.kind === 'return' && <><path d="M5 9.5 12 6l7 3.5v8L12 21l-7-3.5v-8Z" /><path d="m5 9.5 7 3.5 7-3.5M12 13v8" /><path d="M9 4H5.5A2.5 2.5 0 0 0 3 6.5V8" /><path d="m3 5-2 3 3 1" /></>}
+									{badge.kind === 'shield' && <><path d="M12 3l7 3v5c0 4.6-2.8 8-7 10-4.2-2-7-5.4-7-10V6l7-3z" /><path d="M8.5 12l2.2 2.2 4.8-5" /></>}
+									{badge.kind === 'truck' && <><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7z" /><circle cx="7" cy="18" r="2" /><circle cx="18" cy="18" r="2" /></>}
+									{badge.kind === 'support' && <><path d="M4 13v-2a8 8 0 0 1 16 0v2" /><path d="M4 12H2v5h4v-5H4zm16 0h2v5h-4v-5h2zm0 5c0 2-2 3-5 3" /></>}
+									{badge.kind === 'quality' && <><path d="M12 3l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.3-4.5 2.3.9-5-3.6-3.5 5-.7L12 3z" /><path d="M9.5 11.5l1.6 1.6 3.4-3.4" /></>}
+								</svg>
+							</span>
+							<span class="mt-1.5 block truncate text-[9px] font-extrabold leading-tight text-[#172315] sm:text-[10px]">{badge.label}</span>
+							<span class="block truncate text-[9px] font-semibold leading-tight text-[#5f6d5c] sm:text-[10px]">{badge.detail}</span>
+						</div>
+					))
+				}
+			</div>}
+
+			<!-- 8. Description (real marketing images / text from the source listing) -->
+			{pageConfig.showDescription && hasDescription && <div class="jv-prose mt-8 text-sm leading-relaxed text-[#333]" set:html={optimizedDescriptionHtml} />}
+
+			<!-- 8b. Customer reviews carousel -->
+			{pageConfig.showReviews && reviews.length > 0 && <section class="jv-deferred-section mt-10" aria-label="Customer reviews">
+				<h2 class="text-center text-2xl font-extrabold leading-tight text-[#111]">{pageConfig.reviewsHeading}</h2>
+				<div class="relative mt-5">
+					<div
+						id="jv-reviews"
+						class="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth rounded-3xl [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
+					>
+						{
+							reviews.map((r) => {
+								const rating = 'rating' in r && typeof r.rating === 'number' ? r.rating : 5;
+								return (
+								<figure class="flex w-full flex-none snap-center flex-col items-center justify-center rounded-3xl bg-white px-6 py-10 text-center shadow-[0_10px_30px_rgba(0,0,0,0.07)] ring-1 ring-black/5">
+									<span aria-hidden="true" class="font-serif text-4xl italic leading-none text-gray-300">&ldquo;</span>
+									<blockquote class="mt-4 min-h-[7.5rem] text-lg font-medium leading-relaxed text-[#334155]">{r.text}</blockquote>
+									<p aria-label={`${rating} out of 5 stars`} class="mt-4 text-xl tracking-wider text-[#f5a623]">{'★'.repeat(rating)}</p>
+									<p class="mt-3 flex items-center gap-1.5 text-sm font-bold text-[#1f8a4c]">
+										<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 13l5 5L20 6" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></svg>
+										Verified Buyer
+									</p>
+									<figcaption class="mt-3 text-base font-extrabold text-[#0f172a]">{r.name}</figcaption>
+								</figure>
+								);
+							})
+						}
+					</div>
+					<button
+						id="jv-reviews-prev"
+						type="button"
+						aria-label="Previous review"
+						class="absolute -left-2 top-1/2 flex h-12 w-9 -translate-y-1/2 items-center justify-center rounded-lg bg-[#4b5563]/80 text-white active:bg-[#374151]"
+					>
+						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+					</button>
+					<button
+						id="jv-reviews-next"
+						type="button"
+						aria-label="Next review"
+						class="absolute -right-2 top-1/2 flex h-12 w-9 -translate-y-1/2 items-center justify-center rounded-lg bg-[#4b5563]/80 text-white active:bg-[#374151]"
+					>
+						<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5l7 7-7 7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+					</button>
+				</div>
+				<div id="jv-reviews-dots" class="mt-4 flex items-center justify-center gap-2">
+					{reviews.map((_, i) => (
+						<span class:list={['h-2 w-2 rounded-full transition-colors', i === 0 ? 'bg-[#111]' : 'bg-gray-300']} />
+					))}
+				</div>
+			</section>}
+
+			<!-- 9. FAQ -->
+			{pageConfig.showFaq && pageConfig.faqs.length > 0 && <section class="jv-deferred-section mt-10">
+				<h2 class="mb-3 text-lg font-extrabold text-[#111]">{pageConfig.faqHeading}</h2>
+				<div class="divide-y divide-black/10 rounded-xl border border-black/10">
+					{pageConfig.faqs.map((faq)=><details class="group p-4"><summary class="flex cursor-pointer list-none items-center justify-between text-sm font-semibold text-[#111]">{faq.question}<span class="ml-2 text-gray-400 transition-transform group-open:rotate-45">+</span></summary><p class="mt-2 text-sm text-gray-600">{faq.answer}</p></details>)}
+				</div>
+			</section>}
+
+			<!-- 10. Ready to start -->
+			{pageConfig.showReadyToOrder && <section class="mt-10 rounded-2xl border border-black/10 bg-white p-5 text-center shadow-sm">
+				<h2 class="text-2xl font-extrabold text-[#111]">{pageConfig.readyHeading}</h2>
+				<p class="mt-1 text-sm text-gray-500">
+					<span id="jv-ready-price">{formatPrice(ONLINE_PAYMENTS_ENABLED ? Math.max(firstVariant.price - firstPrepaidDiscount, 0) : firstVariant.price)}</span>
+					{` · Free shipping · ${ONLINE_PAYMENTS_ENABLED ? 'Secure prepaid order' : 'Cash on Delivery'}`}
+				</p>
+				{
+					variants.length > 1 && (
+						<div class="mt-4 flex flex-wrap justify-center gap-2">
+							{variants.map((v, i) => (
+								<button
+									type="button"
+									class="jv-variant-pill rounded-full border px-4 py-2 text-sm font-semibold transition-colors data-[selected=true]:border-black data-[selected=true]:bg-black data-[selected=true]:text-white data-[selected=false]:border-black/30 data-[selected=false]:bg-white data-[selected=false]:text-black"
+									data-selected={i === 0 ? 'true' : 'false'}
+									data-variant-id={v.id}
+									data-price={v.price}
+									data-mrp={v.mrp ?? ''}
+									data-title={displayVariantTitle(v, i)}
+									data-prepaid-discount={prepaidDiscountFor(v)}
+									data-patch-count={isPatchKit ? (i + 1) * 30 : undefined}
+									data-oil-ml={isPatchKit ? (i + 1) * 30 : undefined}
+								>
+									{displayVariantTitle(v, i)}
+								</button>
+							))}
+						</div>
+					)
+				}
+				<button
+					id={ONLINE_PAYMENTS_ENABLED ? 'jv-cta-ready-online' : 'jv-cta-ready-cod'}
+					type="button"
+					data-slug={product.slug}
+					data-variant-id={firstVariant.id}
+					class:list={[
+						'mt-4 w-full rounded-xl py-4 text-base font-bold text-white active:opacity-90',
+						ONLINE_PAYMENTS_ENABLED ? 'bg-[#1d2e24]' : 'bg-[#C52C2C]',
+					]}
+				>
+					{ONLINE_PAYMENTS_ENABLED ? prepaidButtonLabel(firstPrepaidDiscount) : pageConfig.codButtonLabel}
+				</button>
+				{
+					ONLINE_PAYMENTS_ENABLED && (
+						<p class="mt-3 flex items-center justify-center gap-1.5 text-xs text-gray-500">
+							Secured by <img src="/brand/cashfree.svg" alt="Cashfree Payments" width="16" height="16" class="h-4 w-4" />
+							<strong>Cashfree Payments</strong> · UPI, Cards, NetBanking
+						</p>
+					)
+				}
+				<p class="mt-1 text-xs text-gray-500">
+					Questions? <a href="/policies/contact" class="underline">support@jalvedstore.in</a> · replies within 24h
+				</p>
+			</section>}
+
+			<!-- 11. You may also like -->
+			{
+				pageConfig.showRelatedProducts && related.length > 0 && (
+					<section class="mt-10">
+						<h2 class="mb-3 text-lg font-extrabold text-[#111]">You may also like</h2>
+						<div class="relative">
+							<div class="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+								{related.map((r) => {
+									const rv = r.variants[0];
+									const rDiscount = computeDiscountPct(rv.price, rv.mrp);
+									return (
+										<a href={`/products/${r.slug}`} class="w-36 flex-none snap-start">
+											<img
+												src={optimizedImageSrc(r.images[0], 480)}
+												alt={r.title}
+												width="1000"
+												height="1000"
+												loading="lazy"
+												decoding="async"
+												fetchpriority="low"
+											class:list={[
+												'aspect-square w-full rounded-xl',
+												r.slug === 'sugar-control-powder' ? 'bg-white object-contain' : 'object-cover',
+											]}
+											/>
+											<p class="mt-1.5 line-clamp-2 text-xs font-semibold text-[#111]">{r.title}</p>
+											<div class="mt-0.5 flex items-baseline gap-1">
+												<span class="text-sm font-bold text-[#C52C2C]">From {formatPrice(rv.price)}</span>
+												{rDiscount !== null && <span class="text-[11px] text-gray-400 line-through">{formatPrice(rv.mrp as number)}</span>}
+											</div>
+											{rDiscount !== null && <span class="text-[10px] font-bold text-[#6a8f3f]">{rDiscount}% off</span>}
+										</a>
+									);
+								})}
+							</div>
+						</div>
+					</section>
+				)
+			}
+		</div>
+	</main>
+
+	<!-- 11. Sticky bottom bar -->
+	<div
+		id="jv-sticky-bar"
+		class="pointer-events-none invisible fixed inset-x-0 bottom-0 z-30 translate-y-full border-t border-black/10 bg-white px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2 opacity-0 shadow-[0_-4px_20px_rgba(0,0,0,0.1)] transition-all duration-200"
+	>
+		{
+			variants.length > 1 && (
+				<div class="pointer-events-none absolute inset-x-3 bottom-full mb-2 flex justify-center bg-transparent">
+					<button
+						type="button"
+						id="jv-sticky-variant-offer"
+						data-best-variant-id={bestVariant.id}
+						class="pointer-events-auto flex max-w-full items-center justify-between gap-2 rounded-full border border-[#d7b65b] bg-[#fff8dc] px-2.5 py-1.5 text-left shadow-md"
+					>
+						<span class="min-w-0 truncate text-xs font-black text-[#080b20]">
+							{displayVariantTitle(bestVariant, variants.length - 1)} · {formatPrice(bestVariant.price)}
+							{bestVariantSave > 0 && <span class="text-[#28734a]"> · save {formatPrice(bestVariantSave)}</span>}
+						</span>
+						<span id="jv-sticky-variant-action" class="flex-none rounded-full bg-[#28734a] px-2 py-1 text-[10px] font-extrabold text-white">Tap to select</span>
+					</button>
+				</div>
+			)
+		}
+		<div class="mx-auto flex max-w-lg gap-2">
+			{!whatsappRecoveryOffer && <button
+					type="button"
+					id="jv-cta-sticky-cod"
+					data-slug={product.slug}
+					data-variant-id={firstVariant.id}
+					class="pointer-events-auto flex min-w-0 flex-1 flex-col items-center justify-center rounded-xl bg-[#C52C2C] px-2 py-2 leading-tight text-white shadow-lg active:opacity-90"
+				>
+					<span class="text-sm font-bold leading-tight">{pageConfig.codButtonLabel}</span>
+				</button>}
+			{
+				ONLINE_PAYMENTS_ENABLED && (
+					<button
+						type="button"
+						id="jv-cta-sticky-online"
+						data-slug={product.slug}
+						data-variant-id={firstVariant.id}
+						class="pointer-events-auto flex min-w-0 flex-1 flex-col items-center justify-center rounded-xl bg-[#1d2e24] px-2 py-1.5 leading-tight text-white shadow-lg active:opacity-90"
+					>
+						<span id="jv-sticky-online-label" class="text-sm font-bold leading-tight">{prepaidButtonLabel(firstPrepaidDiscount)}</span>
+						<span id="jv-sticky-online-price" class="text-[10px] font-medium text-white/90"
+							>{formatPrice(Math.max(firstVariant.price - firstPrepaidDiscount, 0))} · Save ₹{firstPrepaidDiscount}</span
+						>
+						<span class="mt-0.5 flex items-center gap-1 text-[9px] text-white/70">
+							Secured by <img src="/brand/cashfree.svg" alt="Cashfree Payments" width="16" height="16" class="h-3 w-3" /> Cashfree
+						</span>
+					</button>
+				)
+			}
+		</div>
+	</div>
+
+	<script define:vars={{ variants, slug: product.slug, productTitle: product.title, onlinePaymentsEnabled: ONLINE_PAYMENTS_ENABLED, whatsappRecoveryOffer, recoveryVariantId: recoveryVariant.id, prepaidButtonTemplate: pageConfig.prepaidButtonLabel }} is:inline>
+		(function () {
+			var ONLINE_PAYMENTS_AVAILABLE = onlinePaymentsEnabled;
+			var initialVariant = variants && variants[0];
+			window.jvTrack && window.jvTrack('ViewContent', {
+				value: initialVariant ? initialVariant.price : 0,
+				currency: 'INR',
+				content_type: 'product',
+				content_name: productTitle,
+				content_ids: [String(initialVariant ? initialVariant.id : slug)],
+				contents: [{ id: String(initialVariant ? initialVariant.id : slug), quantity: 1, item_price: initialVariant ? initialVariant.price : 0 }],
+			});
+
+			// --- Carousel + thumbnails ---
+			var carousel = document.getElementById('jv-carousel');
+			var thumbs = document.querySelectorAll('#jv-thumbs .jv-thumb');
+			// Product galleries are intentionally small (the editor caps them at 8).
+			// Start every full-resolution request immediately at low priority after
+			// the high-priority hero, then decode it before the customer swipes. The
+			// 160px preview underneath means even a very slow connection never shows
+			// a blank white slide while the responsive image finishes.
+			document.querySelectorAll('[data-jv-gallery-image]').forEach(function (image) {
+				if (typeof image.decode === 'function') image.decode().catch(function () {});
+			});
+			if (carousel && thumbs.length) {
+				var setActiveThumb = function (idx) {
+					thumbs.forEach(function (t, i) {
+						t.setAttribute('data-on', i === idx ? 'true' : 'false');
+					});
+					var active = thumbs[idx];
+					if (active && active.scrollIntoView) {
+						active.scrollIntoView({ block: 'nearest', inline: 'center' });
+					}
+				};
+				carousel.addEventListener('scroll', function () {
+					var idx = Math.round(carousel.scrollLeft / carousel.clientWidth);
+					setActiveThumb(idx);
+				});
+				thumbs.forEach(function (t, i) {
+					t.addEventListener('click', function () {
+						carousel.scrollTo({ left: i * carousel.clientWidth, behavior: 'smooth' });
+						setActiveThumb(i);
+					});
+				});
+
+				var goTo = function (idx) {
+					var max = thumbs.length - 1;
+					idx = Math.max(0, Math.min(max, idx));
+					carousel.scrollTo({ left: idx * carousel.clientWidth, behavior: 'smooth' });
+					setActiveThumb(idx);
+				};
+				var prevBtn = document.getElementById('jv-carousel-prev');
+				var nextBtn = document.getElementById('jv-carousel-next');
+				if (prevBtn) prevBtn.addEventListener('click', function () { goTo(Math.round(carousel.scrollLeft / carousel.clientWidth) - 1); });
+				if (nextBtn) nextBtn.addEventListener('click', function () { goTo(Math.round(carousel.scrollLeft / carousel.clientWidth) + 1); });
+			}
+
+			// --- Reviews carousel ---
+			var rv = document.getElementById('jv-reviews');
+			var rvDots = document.querySelectorAll('#jv-reviews-dots span');
+			if (rv && rvDots.length) {
+				var rvCount = rvDots.length;
+				// Slide stride = card width + flex gap (clientWidth alone drifts across 10 slides).
+				var rvStride = function () {
+					return rv.children.length > 1 ? rv.children[1].offsetLeft - rv.children[0].offsetLeft : rv.clientWidth;
+				};
+				var rvIndex = function () { return Math.round(rv.scrollLeft / rvStride()); };
+				var rvSetDot = function (idx) {
+					rvDots.forEach(function (d, i) {
+						d.classList.toggle('bg-[#111]', i === idx);
+						d.classList.toggle('bg-gray-300', i !== idx);
+					});
+				};
+				rv.addEventListener('scroll', function () { rvSetDot(rvIndex()); }, { passive: true });
+				var rvGo = function (idx) {
+					idx = Math.max(0, Math.min(rvCount - 1, idx));
+					rv.scrollTo({ left: idx * rvStride(), behavior: 'smooth' });
+					rvSetDot(idx);
+				};
+				var rvPrev = document.getElementById('jv-reviews-prev');
+				var rvNext = document.getElementById('jv-reviews-next');
+				if (rvPrev) rvPrev.addEventListener('click', function () { rvGo(rvIndex() - 1); });
+				if (rvNext) rvNext.addEventListener('click', function () { rvGo(rvIndex() + 1); });
+			}
+
+			// --- Delivery dates ---
+			var months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+			document.querySelectorAll('.jv-date').forEach(function (el) {
+				var offset = parseInt(el.getAttribute('data-offset'), 10) || 0;
+				var d = new Date();
+				d.setDate(d.getDate() + offset);
+				el.textContent = months[d.getMonth()] + ' ' + d.getDate();
+			});
+
+			// --- Variant selector ---
+			var priceEl = document.getElementById('jv-price');
+			var mrpEl = document.getElementById('jv-mrp');
+			var pillWrap = document.getElementById('jv-discount-pill');
+			var pctEl = document.getElementById('jv-discount-pct');
+			var codBtn = document.getElementById('jv-cta-cod');
+			var onlineBtn = document.getElementById('jv-cta-online');
+			var stickyCodBtn = document.getElementById('jv-cta-sticky-cod');
+			var stickyOnlineBtn = document.getElementById('jv-cta-sticky-online');
+			var stickyOnlinePriceEl = document.getElementById('jv-sticky-online-price');
+			var stickyOnlineLabelEl = document.getElementById('jv-sticky-online-label');
+			var readyOnlineBtn = document.getElementById('jv-cta-ready-online');
+			var readyCodBtn = document.getElementById('jv-cta-ready-cod');
+			var readyPriceEl = document.getElementById('jv-ready-price');
+			var heroOnlinePriceEl = document.getElementById('jv-hero-online-price');
+			var heroOnlineLabelEl = document.getElementById('jv-hero-online-label');
+			var onlineOfferPriceEl = document.getElementById('jv-online-offer-price');
+			var onlineOfferSavingEl = document.getElementById('jv-online-offer-saving');
+			var stickyVariantOffer = document.getElementById('jv-sticky-variant-offer');
+			var stickyVariantAction = document.getElementById('jv-sticky-variant-action');
+			var patchKitCountEl = document.getElementById('jv-patch-kit-count');
+			var patchKitOilAmountEl = document.getElementById('jv-patch-kit-oil-amount');
+
+			function fmt(n) {
+				return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+			}
+
+			function selectVariant(pill) {
+				var variantId = pill.getAttribute('data-variant-id');
+				// Sync every pill for this variant (top selector + Ready-to-start selector).
+				document.querySelectorAll('.jv-variant-pill').forEach(function (p) {
+					p.setAttribute('data-selected', p.getAttribute('data-variant-id') === variantId ? 'true' : 'false');
+				});
+				var price = parseFloat(pill.getAttribute('data-price'));
+				var mrpRaw = pill.getAttribute('data-mrp');
+				var mrp = mrpRaw ? parseFloat(mrpRaw) : null;
+				var prepaidDiscountRaw = parseFloat(pill.getAttribute('data-prepaid-discount'));
+				var prepaidDiscount = Number.isFinite(prepaidDiscountRaw) ? Math.max(0, prepaidDiscountRaw) : 100;
+
+				if (priceEl) priceEl.textContent = 'Rs. ' + Number(price).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+				if (mrp && mrpEl) {
+					mrpEl.textContent = 'Rs. ' + Number(mrp).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+					mrpEl.style.display = '';
+				} else if (mrpEl) {
+					mrpEl.style.display = 'none';
+				}
+
+				if (mrp && mrp > price) {
+					var pct = Math.round((1 - price / mrp) * 100);
+					if (pctEl) pctEl.textContent = String(pct);
+					if (pillWrap) pillWrap.style.display = '';
+				} else if (pillWrap) {
+					pillWrap.style.display = 'none';
+				}
+
+				[codBtn, onlineBtn, stickyCodBtn, stickyOnlineBtn, readyOnlineBtn, readyCodBtn].forEach(function (btn) {
+					if (btn) btn.setAttribute('data-variant-id', variantId);
+				});
+
+				var onlinePrice = Math.max(price - prepaidDiscount, 0);
+				if (stickyOnlinePriceEl) {
+					stickyOnlinePriceEl.textContent = fmt(onlinePrice) + ' · Save ' + fmt(prepaidDiscount);
+				}
+				if (readyPriceEl) {
+					readyPriceEl.textContent = fmt(ONLINE_PAYMENTS_AVAILABLE ? onlinePrice : price);
+				}
+				if (heroOnlinePriceEl) {
+					heroOnlinePriceEl.textContent = String(Math.round(onlinePrice));
+				}
+				if (heroOnlineLabelEl) heroOnlineLabelEl.textContent = prepaidButtonTemplate.replace('{saving}', String(Math.round(prepaidDiscount)));
+				if (stickyOnlineLabelEl) stickyOnlineLabelEl.textContent = prepaidButtonTemplate.replace('{saving}', String(Math.round(prepaidDiscount)));
+				if (readyOnlineBtn) readyOnlineBtn.textContent = prepaidButtonTemplate.replace('{saving}', String(Math.round(prepaidDiscount)));
+				if (onlineOfferPriceEl) {
+					onlineOfferPriceEl.textContent = 'Rs. ' + Number(onlinePrice).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+				}
+				if (onlineOfferSavingEl) {
+					onlineOfferSavingEl.textContent = String(prepaidDiscount);
+				}
+				if (patchKitCountEl) {
+					var patchCount = pill.getAttribute('data-patch-count');
+					if (patchCount) patchKitCountEl.textContent = patchCount;
+				}
+				if (patchKitOilAmountEl) {
+					var oilAmount = pill.getAttribute('data-oil-ml');
+					if (oilAmount) patchKitOilAmountEl.textContent = oilAmount;
+				}
+				if (stickyVariantOffer && stickyVariantAction) {
+					stickyVariantAction.textContent = String(stickyVariantOffer.getAttribute('data-best-variant-id')) === String(variantId) ? 'Selected' : 'Tap to select';
+				}
+			}
+
+			document.querySelectorAll('.jv-variant-pill').forEach(function (pill) {
+				pill.addEventListener('click', function () {
+					selectVariant(pill);
+				});
+			});
+			if (stickyVariantOffer) {
+				stickyVariantOffer.addEventListener('click', function () {
+					var bestId = stickyVariantOffer.getAttribute('data-best-variant-id');
+					var matching = document.querySelector('.jv-variant-pill[data-variant-id="' + bestId + '"]');
+					if (matching) selectVariant(matching);
+				});
+			}
+
+			// --- Cart + checkout ---
+			function addToCart(slugVal, variantId, qty) {
+				var cart = [];
+				try {
+					var raw = localStorage.getItem('jv_cart');
+					cart = raw ? JSON.parse(raw) : [];
+					if (!Array.isArray(cart)) cart = [];
+				} catch (e) {
+					cart = [];
+				}
+				var existing = cart.find(function (item) {
+					return item.slug === slugVal && String(item.variantId) === String(variantId);
+				});
+				if (existing) {
+					existing.qty = (existing.qty || 0) + qty;
+				} else {
+					cart.push({ slug: slugVal, variantId: variantId, qty: qty });
+				}
+				try {
+					localStorage.setItem('jv_cart', JSON.stringify(cart));
+				} catch (e) {}
+				document.dispatchEvent(new CustomEvent('jv:cart-updated'));
+			}
+
+			function handleCheckout(eventName) {
+				return function () {
+					var variantId = this.getAttribute('data-variant-id');
+					var slugVal = this.getAttribute('data-slug');
+					// Online CTAs carry 'online' in their id; everything else is COD.
+					var mode = this.id.indexOf('online') !== -1 ? 'online' : 'cod';
+					var selectedVariant = variants.find(function (variant) { return String(variant.id) === String(variantId); }) || variants[0];
+					addToCart(slugVal, variantId, 1);
+					window.jvTrack && window.jvTrack('AddToCart', {
+						value: selectedVariant ? selectedVariant.price : 0,
+						currency: 'INR',
+						content_type: 'product',
+						content_name: productTitle,
+						content_ids: [String(variantId || slugVal)],
+						contents: [{ id: String(variantId || slugVal), quantity: 1, item_price: selectedVariant ? selectedVariant.price : 0 }],
+					});
+					if (window.jvCheckout) {
+						window.jvCheckout({ slug: slugVal, variantId: variantId, qty: 1, mode: mode });
+					} else {
+						window.location.href = '/checkout?slug=' + encodeURIComponent(slugVal) + '&variant=' + encodeURIComponent(variantId) + '&qty=1';
+					}
+				};
+			}
+
+			[codBtn, onlineBtn, stickyCodBtn, stickyOnlineBtn, readyOnlineBtn, readyCodBtn].forEach(function (btn) {
+				if (btn) btn.addEventListener('click', handleCheckout());
+			});
+
+			// WhatsApp abandoned-checkout links open directly into the prepaid form.
+			// Waiting for window.load guarantees the shared checkout component has
+			// replaced the navigation fallback before this call runs.
+			if (whatsappRecoveryOffer && ONLINE_PAYMENTS_AVAILABLE) {
+				window.addEventListener('load', function () {
+					var matchingPill = document.querySelector('.jv-variant-pill[data-variant-id="' + recoveryVariantId + '"]');
+					if (matchingPill) selectVariant(matchingPill);
+					window.jvCheckout({ slug: slug, variantId: recoveryVariantId, qty: 1, mode: 'online' });
+				}, { once: true });
+			}
+
+			// --- Sticky bottom bar visibility ---
+			// Scroll-driven (rAF) so it appears the instant the hero CTA leaves the
+			// top of the viewport — no IntersectionObserver lag on fast scrolls.
+			var stickyBar = document.getElementById('jv-sticky-bar');
+			var heroCta = document.getElementById('jv-cta-cod') || document.getElementById('jv-cta-online');
+			var variantSelector = document.getElementById('jv-variant-selector');
+			var stickyTrigger = variantSelector || heroCta;
+			if (stickyBar && stickyTrigger) {
+				var pageFooter = null;
+				var showSticky = function (show) {
+					if (show) {
+						stickyBar.classList.remove('invisible', 'translate-y-full', 'opacity-0');
+						stickyBar.classList.add('visible', 'translate-y-0', 'opacity-100');
+					} else {
+						stickyBar.classList.add('invisible', 'translate-y-full', 'opacity-0');
+						stickyBar.classList.remove('visible', 'translate-y-0', 'opacity-100');
+					}
+				};
+				var stickyTicking = false;
+				var updateSticky = function () {
+					stickyTicking = false;
+					if (!pageFooter) pageFooter = document.querySelector('footer');
+					var footerClear = !pageFooter || pageFooter.getBoundingClientRect().top > window.innerHeight - 8;
+					showSticky(stickyTrigger.getBoundingClientRect().bottom < 24 && footerClear);
+				};
+				window.addEventListener(
+					'scroll',
+					function () {
+						if (!stickyTicking) {
+							stickyTicking = true;
+							requestAnimationFrame(updateSticky);
+						}
+					},
+					{ passive: true }
+				);
+				window.addEventListener('resize', updateSticky, { passive: true });
+				updateSticky();
+			}
+		})();
+	</script>
+</Base>

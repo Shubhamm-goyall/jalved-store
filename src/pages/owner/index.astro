@@ -1,0 +1,127 @@
+---
+import { env } from 'cloudflare:workers';
+import { getCatalog } from '../../lib/catalog';
+import {
+	listNimbusAccounts,
+	listNimbusProductRoutes,
+	resolveLegacyNimbusCreds,
+} from '../../lib/nimbus-accounts';
+import { verifyOwnerSession } from '../../lib/owner-auth';
+
+export const prerender = false;
+
+const session = await verifyOwnerSession(Astro.request);
+if (!session) return Astro.redirect('/owner/login/', 303);
+
+const [accounts, routes, catalog, legacy] = await Promise.all([
+	listNimbusAccounts(),
+	listNimbusProductRoutes(),
+	getCatalog(),
+	resolveLegacyNimbusCreds(),
+]);
+const activeAccounts = accounts.filter((account) => account.isActive);
+const defaultAccount = activeAccounts.find((account) => account.isDefault) || activeAccounts[0];
+let audit: Array<{ actor:string; action:string; target:string|null; detail:string|null; ok:number; created_at:string }> = [];
+let accountStats: Array<{ nimbus_account_id:string|null; orders:number; failed:number }> = [];
+try {
+	[audit, accountStats] = await Promise.all([
+		env.DB.prepare(`SELECT actor,action,target,detail,ok,created_at FROM owner_audit_log ORDER BY id DESC LIMIT 80`)
+			.all<typeof audit[number]>().then((result) => result.results || []),
+		env.DB.prepare(
+			`SELECT nimbus_account_id,COUNT(*) orders,
+			        SUM(CASE WHEN nimbus_status='failed' THEN 1 ELSE 0 END) failed
+			   FROM orders
+			  WHERE nimbus_status IS NOT NULL
+			  GROUP BY nimbus_account_id`
+		).all<typeof accountStats[number]>().then((result) => result.results || []),
+	]);
+} catch {}
+const stats = new Map(accountStats.map((row) => [row.nimbus_account_id || 'legacy', row]));
+const webhookOrigin = (env as typeof env & { PUBLIC_STORE_ORIGIN?: string }).PUBLIC_STORE_ORIGIN || 'https://jalveda.store';
+---
+<!doctype html>
+<html lang="en" data-owner-panel>
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex,nofollow,noarchive" />
+		<meta name="theme-color" content="#173d2b" />
+		<title>Owner Panel · JalVed</title>
+		<style>
+			:root{font-family:Assistant,ui-sans-serif,system-ui,sans-serif;color:#18241c;background:#edf1ed;--green:#1d5136;--green2:#2e6b49;--muted:#68736c;--line:#d9e1da;--paper:#fff;--red:#a7352f;--amber:#8a631d}
+			*{box-sizing:border-box}body{margin:0}.shell{min-height:100vh;display:grid;grid-template-columns:250px 1fr}.side{position:sticky;top:0;height:100vh;padding:28px 20px;color:#fff;background:#173d2b}.brand{display:flex;align-items:center;gap:11px;margin-bottom:36px}.mark{width:42px;height:42px;display:grid;place-items:center;border:1px solid rgb(255 255 255/.25);border-radius:12px;background:rgb(255 255 255/.08);font:600 16px Georgia,serif}.brand strong{display:block;font:600 17px Georgia,serif}.brand small{color:#a9c0b0;text-transform:uppercase;letter-spacing:.11em}.nav a{display:block;margin:5px 0;padding:11px 12px;border-radius:9px;color:#dce8df;text-decoration:none;font-size:13px}.nav a:first-child{background:rgb(255 255 255/.1);color:#fff}.side-foot{position:absolute;left:20px;right:20px;bottom:24px;padding-top:18px;border-top:1px solid rgb(255 255 255/.14)}.side-foot p{margin:0 0 10px;color:#b7cbbd;font-size:11px}.logout{border:1px solid rgb(255 255 255/.2);background:transparent;color:#fff}.main{min-width:0}.top{height:78px;display:flex;align-items:center;justify-content:space-between;padding:0 34px;border-bottom:1px solid var(--line);background:rgb(255 255 255/.82);backdrop-filter:blur(12px)}.top p{margin:0 0 3px;color:var(--green2);font-size:10px;font-weight:800;letter-spacing:.15em;text-transform:uppercase}.top h1{margin:0;font:600 24px Georgia,serif}.top-links{display:flex;gap:8px}.content{max-width:1420px;margin:auto;padding:30px 34px 70px}.notice,.panel{border:1px solid var(--line);border-radius:14px;background:var(--paper);box-shadow:0 8px 26px rgb(32 61 40/.045)}.notice{padding:16px 18px;color:#425047;line-height:1.55}.notice strong{color:#26372c}.notice.warning{border-color:#e5d2a4;background:#fffaf0}.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:18px}.panel{grid-column:span 12;overflow:hidden}.half{grid-column:span 6}.panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:20px 22px;border-bottom:1px solid var(--line)}.panel-head h2{margin:0 0 4px;font:600 19px Georgia,serif}.panel-head p{margin:0;color:var(--muted);font-size:12px}.panel-body{padding:22px}.section{margin-top:20px}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(285px,1fr));gap:13px}.account{padding:17px;border:1px solid var(--line);border-radius:12px;background:#fbfcfb}.account-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.account h3{margin:0 0 4px;font-size:15px}.account p{margin:0;color:var(--muted);font-size:11px;line-height:1.55}.badges{display:flex;flex-wrap:wrap;gap:5px;margin:11px 0}.badge{display:inline-flex;padding:4px 7px;border-radius:999px;background:#edf5ef;color:#28603e;font-size:10px;font-weight:800}.badge.muted{background:#eff1ef;color:#6d776f}.badge.fail{background:#fff0ef;color:var(--red)}.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.button,button{min-height:36px;padding:0 13px;border:1px solid #cbd7ce;border-radius:8px;background:#fff;color:#26372c;font:700 12px/1 inherit;cursor:pointer;text-decoration:none}.button.primary,button.primary{border-color:var(--green);background:var(--green);color:#fff}.button.danger,button.danger{color:var(--red)}button:disabled{opacity:.55;cursor:wait}.field{display:grid;gap:6px}.field label{font-size:11px;font-weight:800}.field small{color:var(--muted);font-size:10px;line-height:1.45}.input{width:100%;min-height:42px;padding:8px 11px;border:1px solid #cbd7ce;border-radius:9px;background:#fff;color:#18241c;font:inherit}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.wide{grid-column:1/-1}.checks{display:flex;gap:18px;align-items:center}.checks label{display:flex;gap:7px;align-items:center;font-size:12px;font-weight:700}.output{min-height:18px;margin:11px 0 0;color:var(--muted);font-size:12px}.routing{overflow:auto;max-height:620px}.routing table,.audit-table{width:100%;border-collapse:collapse;font-size:12px}.routing th,.routing td,.audit-table th,.audit-table td{padding:11px 12px;border-bottom:1px solid #e5ebe6;text-align:left;vertical-align:top}.routing th,.audit-table th{position:sticky;top:0;background:#f7f9f7;color:#5d6961;font-size:10px;letter-spacing:.08em;text-transform:uppercase}.product-name{font-weight:800}.product-slug{display:block;margin-top:3px;color:var(--muted);font-size:10px}.webhook{margin:12px 0;padding:10px;border-radius:8px;background:#f3f6f3;font:10px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}.account-select{min-width:190px}.status-line{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:11px}.dot{width:8px;height:8px;border-radius:50%;background:#43a260}.dot.off{background:#9ca59f}.metric-row{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}.metric{padding:13px;border:1px solid var(--line);border-radius:10px}.metric span{display:block;color:var(--muted);font-size:10px}.metric strong{display:block;margin-top:5px;font-size:20px}.audit-wrap{overflow:auto;max-height:450px}.error-text{color:var(--red)!important}.ok-text{color:var(--green)!important}
+			@media(max-width:900px){.shell{display:block}.side{position:static;height:auto;padding:17px 20px}.brand{margin:0}.nav,.side-foot{display:none}.top{height:auto;padding:18px 20px}.content{padding:20px}.half{grid-column:span 12}.form-grid{grid-template-columns:1fr}.top-links{display:none}}@media(max-width:560px){.panel-head{display:block}.panel-head .toolbar{margin-top:12px}.metric-row{grid-template-columns:1fr}.account-select{min-width:150px}.content{padding:14px}.routing th,.routing td{padding:9px 8px}}
+		</style>
+	</head>
+	<body>
+		<div class="shell">
+			<aside class="side">
+				<div class="brand"><span class="mark">JV</span><span><strong>JalVed</strong><small>Owner panel</small></span></div>
+				<nav class="nav"><a href="#nimbus">Nimbus accounts</a><a href="#routing">Product routing</a><a href="#operations">Operations</a><a href="#audit">Audit log</a></nav>
+				<div class="side-foot"><p>Signed in as <strong>{session.subject}</strong></p><form method="post" action="/api/owner/logout"><button class="logout" type="submit">Sign out</button></form></div>
+			</aside>
+			<div class="main">
+				<header class="top"><div><p>Owner-only controls</p><h1>Operations</h1></div><div class="top-links"><a class="button" href="/adminstudio/">Open Admin Studio</a><a class="button" href="/">Open storefront</a></div></header>
+				<main class="content">
+					{legacy.apiKey && accounts.length === 0 && <div class="notice warning"><strong>Your current Nimbus account is still working.</strong> Import it below once to make it the first encrypted multi-account entry. Existing pushed orders will be linked to it automatically.</div>}
+
+					<section class="panel section" id="nimbus">
+						<header class="panel-head"><div><h2>NimbusPost accounts</h2><p>Encrypted credentials, independent warehouses and account-specific signed webhooks</p></div><div class="toolbar">{legacy.apiKey && accounts.length === 0 && <button id="import-legacy" type="button">Import current account</button>}<button class="primary" id="new-account" type="button">+ Add account</button></div></header>
+						<div class="panel-body">
+							<div class="cards">
+								{accounts.length ? accounts.map((account) => {
+									const row = stats.get(account.id);
+									const webhookUrl = `${webhookOrigin.replace(/\/$/, '')}/api/nimbus/account-webhook/${account.id}`;
+									return <article class="account">
+										<div class="account-top"><div><h3>{account.name}</h3><p>Pickup {account.pickupWarehouseId || 'unset'} · RTO {account.rtoWarehouseId || account.pickupWarehouseId || 'unset'}</p></div><span class="status-line"><i class={`dot ${account.isActive ? '' : 'off'}`}></i>{account.isActive ? 'Active' : 'Disabled'}</span></div>
+										<div class="badges">{account.isDefault && <span class="badge">Default</span>}<span class={`badge ${account.hasWebhookSecret ? '' : 'muted'}`}>{account.hasWebhookSecret ? 'Webhook ready' : 'Webhook not set'}</span>{Number(row?.failed || 0) > 0 && <span class="badge fail">{row?.failed} failed</span>}<span class="badge muted">{row?.orders || 0} recorded orders</span></div>
+										<div class="webhook">{webhookUrl}</div>
+										<div class="toolbar">
+											<button type="button" data-edit-account data-id={account.id} data-name={account.name} data-pickup={account.pickupWarehouseId || ''} data-rto={account.rtoWarehouseId || ''} data-active={account.isActive ? '1' : '0'} data-default={account.isDefault ? '1' : '0'}>Edit</button>
+											<button type="button" data-test-account={account.id}>Test</button>
+											<button type="button" data-test-webhook={account.id}>Test webhook</button>
+											<button class="danger" type="button" data-delete-account={account.id} data-account-name={account.name}>Delete</button>
+										</div>
+									</article>;
+								}) : <div class="notice">No multi-account entries yet. Add an account or import the current Nimbus account.</div>}
+							</div>
+						</div>
+					</section>
+
+					<section class="panel section" id="account-editor" hidden>
+						<header class="panel-head"><div><h2 id="account-editor-title">Add Nimbus account</h2><p>The API key is encrypted before storage and never displayed again.</p></div><button id="close-account-editor" type="button">Close</button></header>
+						<div class="panel-body">
+							<form id="account-form" class="form-grid" autocomplete="off">
+								<input id="account-id" name="account_id" type="hidden" />
+								<div class="field"><label for="account-name">Account name</label><input class="input" id="account-name" name="name" maxlength="80" required placeholder="e.g. Wellness account" /></div>
+								<div class="field"><label for="account-api-key">Nimbus API key</label><input class="input" id="account-api-key" name="api_key" type="password" autocomplete="new-password" placeholder="NP-API-KEY" /><small>For an existing account, leave blank to keep the saved key.</small></div>
+								<div class="field"><label for="account-pickup">Pickup warehouse</label><select class="input" id="account-pickup" name="pickup_warehouse_id" required><option value="">Fetch warehouses first</option></select></div>
+								<div class="field"><label for="account-rto">RTO warehouse</label><select class="input" id="account-rto" name="rto_warehouse_id"><option value="">Same as pickup</option></select></div>
+								<div class="field wide"><label for="account-webhook-secret">Webhook secret</label><input class="input" id="account-webhook-secret" name="webhook_secret" type="password" minlength="24" maxlength="128" autocomplete="new-password" placeholder="Leave blank to keep the saved secret" /><div class="toolbar"><button id="generate-webhook-secret" type="button">Generate secure secret</button><button id="copy-webhook-secret" type="button">Copy generated secret</button></div><small>Save it here, then use the exact same value in this Nimbus account's webhook settings.</small></div>
+								<div class="checks wide"><label><input id="account-active" name="is_active" type="checkbox" value="1" checked /> Active</label><label><input id="account-default" name="is_default" type="checkbox" value="1" /> Default for unassigned products</label></div>
+								<div class="toolbar wide"><button id="fetch-account-warehouses" type="button">Fetch warehouses</button><button class="primary" id="save-account" type="submit">Save account</button></div>
+							</form>
+							<p class="output" id="account-output" role="status"></p>
+						</div>
+					</section>
+
+					<section class="panel section" id="routing">
+						<header class="panel-head"><div><h2>Product → Nimbus routing</h2><p>Unassigned products use {defaultAccount ? <strong>{defaultAccount.name}</strong> : 'the legacy account until a default is created'}.</p></div><button class="primary" id="save-routes" type="button" disabled={activeAccounts.length === 0}>Save assignments</button></header>
+						<div class="routing"><table><thead><tr><th>Product</th><th>Nimbus account</th></tr></thead><tbody>{catalog.map((product) => <tr><td><span class="product-name">{product.title}</span><span class="product-slug">{product.slug}</span></td><td><select class="input account-select" data-product-route={product.slug}><option value="">Default · {defaultAccount?.name || 'legacy account'}</option>{activeAccounts.map((account) => <option value={account.id} selected={routes[product.slug] === account.id}>{account.name}</option>)}</select></td></tr>)}</tbody></table></div>
+						<div class="panel-body"><p class="output" id="routes-output" role="status"></p></div>
+					</section>
+
+					<div class="grid section" id="operations">
+						<section class="panel half"><header class="panel-head"><div><h2>Nimbus recovery</h2><p>Retry failed pushes using each order's recorded account</p></div></header><div class="panel-body"><div class="toolbar"><button class="primary" data-owner-action="nimbus-retry">Retry failed pushes</button><button data-owner-action="gemini-transliteration-test">Test Hindi transliteration</button></div><p class="output" id="general-output" role="status"></p></div></section>
+						<section class="panel half"><header class="panel-head"><div><h2>Prepaid recovery</h2><p>Verify open Cashfree payments and create missing paid orders</p></div></header><div class="panel-body"><button class="primary" data-owner-action="cashfree-reconcile">Reconcile Cashfree payments</button><p class="output" id="cashfree-output" role="status"></p></div></section>
+						<section class="panel half"><header class="panel-head"><div><h2>Historical shipment status</h2><p>Runs at 2 Nimbus requests/second with one global lock</p></div></header><div class="panel-body"><div class="field"><label for="backfill-account">Nimbus account</label><select class="input" id="backfill-account"><option value="">Legacy / unassigned old orders</option>{accounts.map((account) => <option value={account.id}>{account.name}</option>)}</select></div><div class="toolbar" style="margin-top:12px"><button data-backfill="1">Preview</button><button class="primary" data-backfill="0">Populate old orders</button></div><p class="output" id="backfill-output" role="status"></p></div></section>
+						<section class="panel half"><header class="panel-head"><div><h2>Store logo</h2><p>PNG, JPEG, WEBP or SVG · maximum 2 MB</p></div></header><div class="panel-body"><form id="owner-logo-form"><div class="toolbar"><input class="input" name="logo" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" required /><button class="primary" type="submit">Upload logo</button></div></form><img id="owner-logo" src="/api/logo" alt="Current store logo" style="display:block;margin-top:16px;height:44px;width:auto"/><p class="output" id="logo-output" role="status"></p></div></section>
+					</div>
+
+					<section class="panel section" id="audit"><header class="panel-head"><div><h2>Owner audit log</h2><p>Recent changes and operational actions recorded in the store database</p></div></header><div class="audit-wrap">{audit.length ? <table class="audit-table"><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Target</th><th>Result</th><th>Detail</th></tr></thead><tbody>{audit.map((entry) => <tr><td>{entry.created_at}</td><td>{entry.actor}</td><td>{entry.action}</td><td>{entry.target || '—'}</td><td><span class={`badge ${entry.ok ? '' : 'fail'}`}>{entry.ok ? 'OK' : 'Failed'}</span></td><td>{entry.detail || '—'}</td></tr>)}</tbody></table> : <div class="panel-body"><p class="output">No owner actions recorded yet.</p></div>}</div></section>
+				</main>
+			</div>
+		</div>
+		<script src="/scripts/owner-panel.js" defer></script>
+	</body>
+</html>

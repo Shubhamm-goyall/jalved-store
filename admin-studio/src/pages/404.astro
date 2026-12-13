@@ -1,0 +1,8 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { studioPath } from '../lib/base';
+Astro.response.status = 404;
+---
+<AppShell title="Page not found" active="" eyebrow="Admin Studio">
+	<div class="page"><div class="panel"><div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4m0 4h.01M4 4l16 16"/></svg></div><h2>This workspace does not exist</h2><p>The address is not part of the read-only Admin Studio.</p><p style="margin-top:16px"><a class="button button-primary" href={studioPath('/')}>Return to overview</a></p></div></div></div>
+</AppShell>

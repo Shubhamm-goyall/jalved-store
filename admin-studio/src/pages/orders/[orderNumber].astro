@@ -1,0 +1,51 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import { getOrder } from '../../lib/data';
+import { dateTime, money } from '../../lib/format';
+import { getOrderNotes, type OrderNote } from '../../lib/studio-db';
+import { studioPath } from '../../lib/base';
+
+const orderNumber = String(Astro.params.orderNumber || '').slice(0, 100);
+const order = orderNumber ? await getOrder(orderNumber) : null;
+if (!order) Astro.response.status = 404;
+// Internal notes live in the studio's own database, never in the store DB.
+let notes: OrderNote[] = [];
+if (order) try { notes = await getOrderNotes(orderNumber); } catch { notes = []; }
+const canNote = ['owner', 'support'].includes(Astro.locals.studioSession?.role || '');
+let items: Array<{ title?: string; variant?: string; price?: number; qty?: number; slug?: string }> = [];
+if (order) try { items = JSON.parse(String(order.items_json || '[]')); } catch {}
+const address = order ? [order.address, order.landmark, order.city, order.state, order.pincode].filter(Boolean).join(', ') : '';
+const paymentProvider = order ? String(order.payment_provider || (order.payu_txnid ? 'payu' : '')) : '';
+const paymentReference = order ? String(order.payment_reference || order.payu_txnid || '') : '';
+const paymentProviderLabel = paymentProvider === 'cashfree' ? 'Cashfree' : paymentProvider === 'payu' ? 'PayU' : paymentProvider || 'Online gateway';
+const timeline = order ? [
+	{ label: 'Order accepted', detail: `Created through ${order.payment_method === 'cod' ? 'cash on delivery' : 'online checkout'}`, at: String(order.created_at) },
+	...(paymentReference ? [{ label: `Payment ${order.payment_status}`, detail: `${paymentProviderLabel} reference ${paymentReference}`, at: String(order.created_at) }] : []),
+	...(order.nimbus_status ? [{ label: `Nimbus ${order.nimbus_status}`, detail: order.nimbus_error ? String(order.nimbus_error) : order.nimbus_id ? `Nimbus reference ${order.nimbus_id}` : 'Current integration state', at: '' }] : []),
+	...(order.fulfillment_updated_at ? [{ label: `Fulfillment ${String(order.fulfillment_status).replace('_',' ')}`, detail: 'Latest source fulfillment event', at: String(order.fulfillment_updated_at) }] : []),
+] : [];
+---
+<AppShell title={order ? String(order.order_number) : 'Order not found'} active="orders" eyebrow="Order record" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<a class="back-link" href={studioPath('/orders')}>← Back to orders</a>
+		{order ? <>
+			<div class="page-intro"><p>Immutable source view · accepted {dateTime(String(order.created_at))}</p><div class="toolbar"><span class={`status status-${String(order.payment_status)}`}>{order.payment_method === 'cod' ? 'COD' : String(order.payment_status)}</span><span class={`status status-${String(order.fulfillment_status)}`}>{String(order.fulfillment_status).replace('_',' ')}</span></div></div>
+			<div class="detail-grid">
+				<div class="stack">
+					<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Order lines</h2><p>{items.length} line {items.length === 1 ? 'item' : 'items'}</p></div><strong>{money(Number(order.total))}</strong></header><div class="panel-body"><div class="item-list">{items.map((item) => <div class="order-item"><div><strong>{item.title || 'Unknown product'}</strong><span>{item.variant || 'Default'} · Qty {item.qty || 1} · {item.slug || 'No slug'}</span></div><div class="order-item-price"><strong>{money(Number(item.price || 0) * Number(item.qty || 1))}</strong><span>{money(Number(item.price || 0))} each</span></div></div>)}</div><dl style="margin:14px 0 0"><div class="definition"><dt>Subtotal</dt><dd class="numeric">{money(Number(order.subtotal))}</dd></div><div class="definition"><dt>Order total</dt><dd class="numeric">{money(Number(order.total))}</dd></div></dl></div></section>
+					<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Source timeline</h2><p>Only events with recorded source evidence</p></div></header><div class="panel-body"><div class="timeline">{timeline.map((event) => <div class="timeline-event"><span class="timeline-dot"></span><div><strong>{event.label}</strong><span>{event.detail}{event.at ? ` · ${dateTime(event.at)}` : ''}</span></div></div>)}</div></div></section>
+				</div>
+				<aside class="stack">
+					<div class="notice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><div><strong>Read-only source record</strong><p>No action on this page can update payment, fulfillment, Nimbus, customer, or order data.</p></div></div>
+					<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Customer</h2><p>Contact and delivery identity</p></div></header><div class="panel-body"><dl style="margin:0"><div class="definition"><dt>Name</dt><dd>{String(order.name)}</dd></div><div class="definition"><dt>Phone</dt><dd>{String(order.phone)}</dd></div><div class="definition"><dt>Address</dt><dd>{address}</dd></div>{order.customer_id && <div class="definition"><dt>Customer profile</dt><dd><a class="panel-action" href={studioPath(`/customers/${order.customer_id}`)}>Open profile →</a></dd></div>}</dl></div></section>
+					<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Attribution</h2><p>Captured checkout context</p></div></header><div class="panel-body"><dl style="margin:0"><div class="definition"><dt>Source</dt><dd>{String(order.utm_source || 'Direct / unknown')}</dd></div><div class="definition"><dt>Medium</dt><dd>{String(order.utm_medium || 'Unattributed')}</dd></div><div class="definition"><dt>Campaign</dt><dd>{String(order.utm_campaign || 'Unattributed')}</dd></div><div class="definition"><dt>Facebook click</dt><dd>{order.fbclid ? 'Captured' : 'Not captured'}</dd></div></dl></div></section>
+					<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Integration</h2><p>Current external references</p></div></header><div class="panel-body"><dl style="margin:0"><div class="definition"><dt>Nimbus state</dt><dd>{String(order.nimbus_status || 'Not pushed')}</dd></div><div class="definition"><dt>Nimbus reference</dt><dd>{String(order.nimbus_id || '—')}</dd></div><div class="definition"><dt>Payment gateway</dt><dd>{paymentReference ? paymentProviderLabel : '—'}</dd></div><div class="definition"><dt>Gateway order</dt><dd>{paymentReference || '—'}</dd></div><div class="definition"><dt>Gateway payment</dt><dd>{String(order.payment_gateway_id || '—')}</dd></div></dl></div></section>
+				<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Internal notes</h2><p>Stored in Admin Studio only · never touches the order</p></div></header><div class="panel-body">
+					{canNote && <form method="post" action={studioPath('/api/notes')} class="stack" style="margin-bottom:12px"><input type="hidden" name="order_number" value={String(order.order_number)} /><textarea class="input" name="note" rows="2" maxlength="1000" required placeholder="Call outcome, follow-up, address check…" style="resize:vertical"></textarea><button class="button button-primary" type="submit" style="align-self:flex-start">Add note</button></form>}
+					{notes.length ? <div class="timeline">{notes.map((entry) => <div class="timeline-event"><span class="timeline-dot"></span><div><strong>{entry.actor_role}</strong><span>{entry.note} · {dateTime(entry.created_at)}</span></div></div>)}</div> : <p style="margin:0;color:var(--muted);font-size:12px">No notes yet.</p>}
+				</div></section>
+				</aside>
+			</div>
+		</> : <div class="panel"><div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 9v4m0 4h.01M4 4l16 16"/></svg></div><h2>Order not found</h2><p>No production order has the identifier “{orderNumber}”.</p></div></div>}
+	</div>
+</AppShell>

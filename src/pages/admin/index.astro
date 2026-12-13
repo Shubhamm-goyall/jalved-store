@@ -1,0 +1,765 @@
+---
+import '../../styles/global.css';
+export const prerender = false;
+
+import { env } from 'cloudflare:workers';
+import productsData from '../../data/products.json';
+import { ADMIN_COOKIE, getAdminToken, isAuthed } from '../../lib/admin-auth';
+
+type OrderRow = {
+	id: number;
+	order_number: string;
+	created_at: string;
+	name: string;
+	phone: string;
+	city: string;
+	state: string;
+	pincode: string;
+	items_json: string;
+	total: number;
+	payment_method: string;
+	payment_status: string;
+	fulfillment_status: string;
+	nimbus_status: string | null;
+	nimbus_id: string | null;
+	nimbus_error: string | null;
+};
+type OrderItem = { title: string; variant?: string; qty: number; price: number };
+
+const request = Astro.request;
+const url = new URL(request.url);
+const token = getAdminToken();
+const queryToken = url.searchParams.get('token')?.trim();
+
+if (queryToken && queryToken === token) {
+	const redirectUrl = new URL(url.pathname, url.origin);
+	for (const [key, value] of url.searchParams) {
+		if (key !== 'token') redirectUrl.searchParams.set(key, value);
+	}
+	Astro.cookies.set(ADMIN_COOKIE, token, {
+		path: '/',
+		httpOnly: true,
+		sameSite: 'lax',
+		secure: url.protocol === 'https:',
+		maxAge: 60 * 60 * 24 * 30,
+	});
+	return Astro.redirect(redirectUrl.toString(), 302);
+}
+
+const authed = isAuthed(request);
+
+// Locale-free formatters. The Workers edge runtime does not ship full ICU data,
+// so Number.toLocaleString('en-IN') / Date.toLocaleDateString('en-GB', …) /
+// Intl.DateTimeFormat with a timeZone throw at render time (works locally where
+// Node's full ICU is present — which is why this only 500s in production).
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Indian digit grouping (12,34,567) without Intl. */
+function groupIN(value: number): string {
+	const neg = value < 0;
+	const digits = String(Math.abs(Math.round(value)));
+	if (digits.length <= 3) return (neg ? '-' : '') + digits;
+	const last3 = digits.slice(-3);
+	const head = digits.slice(0, -3).replace(/\B(?=(\d{2})+(?!\d))/g, ',');
+	return (neg ? '-' : '') + head + ',' + last3;
+}
+
+function formatIST(isoLike: string): string {
+	const iso = isoLike.includes('T') ? isoLike : isoLike.replace(' ', 'T') + 'Z';
+	const d = new Date(iso);
+	if (isNaN(d.getTime())) return isoLike;
+	// Shift to IST (+5:30) then read UTC parts — no timezone-aware Intl needed.
+	const ist = new Date(d.getTime() + 330 * 60000);
+	const p2 = (n: number) => String(n).padStart(2, '0');
+	return `${p2(ist.getUTCDate())} ${MONTHS[ist.getUTCMonth()]} ${p2(ist.getUTCHours())}:${p2(ist.getUTCMinutes())}`;
+}
+const productTitle = new Map((productsData as { slug: string; title: string }[]).map((p) => [p.slug, p.title]));
+
+// ---------- Filters ----------
+const RANGES: Record<string, string> = {
+	today: 'Today', yesterday: 'Yesterday', '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All time',
+};
+const rawRange = url.searchParams.get('range');
+const day = url.searchParams.get('day'); // specific YYYY-MM-DD
+const range = day ? 'day' : rawRange && RANGES[rawRange] ? rawRange : '30d';
+const view = url.searchParams.get('view'); // orders | abandoned | settings | null(overview)
+const paymentFilter = url.searchParams.get('payment');
+const slugFilter = url.searchParams.get('slug');
+const q = (url.searchParams.get('q') || '').trim();
+
+function rangeWhere(col = 'created_at'): string {
+	if (range === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(day || '')) return `date(${col},'+330 minutes') = '${day}'`;
+	if (range === 'today') return `date(${col},'+330 minutes') = date('now','+330 minutes')`;
+	if (range === 'yesterday') return `date(${col},'+330 minutes') = date('now','-1 day','+330 minutes')`;
+	if (range === '7d') return `${col} >= datetime('now','-7 days')`;
+	if (range === '90d') return `${col} >= datetime('now','-90 days')`;
+	if (range === 'all') return '1=1';
+	return `${col} >= datetime('now','-30 days')`;
+}
+function prevWhere(col = 'created_at'): string | null {
+	if (range === '7d') return `${col} >= datetime('now','-14 days') AND ${col} < datetime('now','-7 days')`;
+	if (range === '30d') return `${col} >= datetime('now','-60 days') AND ${col} < datetime('now','-30 days')`;
+	if (range === '90d') return `${col} >= datetime('now','-180 days') AND ${col} < datetime('now','-90 days')`;
+	if (range === 'today') return `date(${col},'+330 minutes') = date('now','-1 day','+330 minutes')`;
+	if (range === 'yesterday') return `date(${col},'+330 minutes') = date('now','-2 day','+330 minutes')`;
+	return null;
+}
+const rangeLabel = range === 'day' ? day! : RANGES[range] || '30 days';
+const chartDays = range === '7d' ? 7 : range === '90d' ? 60 : range === 'all' ? 30 : range === 'today' || range === 'yesterday' || range === 'day' ? 14 : 30;
+
+// ---------- Data ----------
+type AbandonedRow = {
+	phone: string; name: string | null; address: string | null; city: string | null; state: string | null;
+	pincode: string | null; product_title: string | null; variant_title: string | null; price: number | null; updated_at: string;
+};
+type ProductRow = { primary_slug: string; orders: number; sales: number; delivered: number; cancelled: number };
+type StateRow = { state: string; orders: number; sales: number };
+type StatusRow = { fulfillment_status: string; c: number };
+type HourRow = { h: string; c: number };
+
+let orders: OrderRow[] = [];
+let abandoned: AbandonedRow[] = [];
+let products: ProductRow[] = [];
+let topStates: StateRow[] = [];
+let statuses: StatusRow[] = [];
+let hours: HourRow[] = [];
+let series: { d: string; sales: number; orders: number }[] = [];
+let errorMessage = '';
+const m = { sessions: 0, orders: 0, sales: 0, cod: 0, prepaid: 0, nimbus: 0, delivered: 0, cancelled: 0, units: 0 };
+const prev = { orders: 0, sales: 0 };
+let abandonedOpen = 0;
+let recoveryValue = 0;
+let nimbusFailedTotal = 0;
+let nimbusHasApiKey = false;
+let nimbusPickupWarehouseId = '';
+let nimbusRtoWarehouseId = '';
+
+const isOverview = view !== 'settings' && view !== 'orders' && view !== 'abandoned';
+
+if (authed) {
+	const db = env.DB;
+	const rw = rangeWhere();
+	const orderCols = `id,order_number,created_at,name,phone,city,state,pincode,items_json,total,payment_method,payment_status,fulfillment_status,nimbus_status,nimbus_id,nimbus_error`;
+	// Build exactly the statements this view needs and run them in ONE round trip
+	// (db.batch), instead of ~10 sequential awaits — each of which was a separate
+	// remote-D1 round trip that made every tab/filter click feel laggy.
+	const tags: string[] = [];
+	const stmts: D1PreparedStatement[] = [];
+	const add = (tag: string, stmt: D1PreparedStatement) => { tags.push(tag); stmts.push(stmt); };
+
+	// Shown on every view (the "orders failed to push" banner).
+	add('nf', db.prepare(`SELECT COUNT(*) c FROM orders WHERE nimbus_status='failed'`));
+
+	if (isOverview) {
+		add('agg', db.prepare(
+			`SELECT COUNT(*) orders, COALESCE(SUM(total),0) sales,
+			 SUM(CASE WHEN payment_method='cod' THEN 1 ELSE 0 END) cod,
+			 SUM(CASE WHEN payment_status='paid' THEN 1 ELSE 0 END) prepaid,
+			 SUM(CASE WHEN nimbus_status='pushed' THEN 1 ELSE 0 END) nimbus,
+			 SUM(CASE WHEN fulfillment_status='delivered' THEN 1 ELSE 0 END) delivered,
+			 SUM(CASE WHEN fulfillment_status IN ('cancelled','rto') THEN 1 ELSE 0 END) cancelled
+			 FROM orders WHERE ${rw}`));
+		add('sess', db.prepare(`SELECT COUNT(*) c FROM sessions WHERE ${rw}`));
+		const pw = prevWhere();
+		if (pw) add('prev', db.prepare(`SELECT COUNT(*) orders, COALESCE(SUM(total),0) sales FROM orders WHERE ${pw}`));
+		add('products', db.prepare(
+			`SELECT primary_slug, COUNT(*) orders, COALESCE(SUM(total),0) sales,
+			 SUM(CASE WHEN fulfillment_status='delivered' THEN 1 ELSE 0 END) delivered,
+			 SUM(CASE WHEN fulfillment_status IN ('cancelled','rto') THEN 1 ELSE 0 END) cancelled
+			 FROM orders WHERE ${rw} AND primary_slug IS NOT NULL
+			 GROUP BY primary_slug ORDER BY sales DESC LIMIT 8`));
+		add('topStates', db.prepare(
+			`SELECT COALESCE(state,'Unknown') state, COUNT(*) orders, COALESCE(SUM(total),0) sales
+			 FROM orders WHERE ${rw} GROUP BY state ORDER BY orders DESC LIMIT 6`));
+		add('statuses', db.prepare(`SELECT fulfillment_status, COUNT(*) c FROM orders WHERE ${rw} GROUP BY fulfillment_status`));
+		add('hours', db.prepare(`SELECT strftime('%H', created_at, '+330 minutes') h, COUNT(*) c FROM orders WHERE ${rw} GROUP BY h`));
+		add('daily', db.prepare(
+			`SELECT date(created_at,'+330 minutes') d, COUNT(*) orders, COALESCE(SUM(total),0) sales
+			 FROM orders WHERE created_at >= datetime('now','-${chartDays - 1} days') GROUP BY d`));
+		add('ab', db.prepare(`SELECT COUNT(*) c, COALESCE(SUM(price),0) v FROM abandoned_checkouts WHERE recovered=0`));
+		add('recent', db.prepare(`SELECT ${orderCols} FROM orders WHERE ${rw} ORDER BY created_at DESC, id DESC LIMIT 8`));
+	} else if (view === 'settings') {
+		add('settings', db.prepare(`SELECT key,value FROM settings WHERE key IN ('nimbus_api_key','nimbus_pickup_warehouse_id','nimbus_rto_warehouse_id')`));
+	} else if (view === 'abandoned') {
+		add('ab', db.prepare(`SELECT COUNT(*) c, COALESCE(SUM(price),0) v FROM abandoned_checkouts WHERE recovered=0`));
+		add('abandonedList', db.prepare(
+			`SELECT phone,name,address,city,state,pincode,product_title,variant_title,price,updated_at
+			 FROM abandoned_checkouts WHERE recovered=0 ORDER BY updated_at DESC LIMIT 200`));
+	} else if (view === 'orders') {
+		const binds: unknown[] = [];
+		let where = rw;
+		if (paymentFilter === 'cod' || paymentFilter === 'online_requested') { where += ' AND payment_method = ?'; binds.push(paymentFilter); }
+		if (slugFilter) { where += ' AND primary_slug = ?'; binds.push(slugFilter); }
+		if (q) { where += ' AND (order_number LIKE ? OR phone LIKE ? OR name LIKE ?)'; binds.push(`%${q}%`, `%${q}%`, `%${q}%`); }
+		add('ordersList', db.prepare(`SELECT ${orderCols} FROM orders WHERE ${where} ORDER BY created_at DESC, id DESC LIMIT 200`).bind(...binds));
+	}
+
+	try {
+		const res = await db.batch(stmts);
+		const rows = <T,>(tag: string): T[] => {
+			const i = tags.indexOf(tag);
+			return i === -1 ? [] : (((res[i]?.results as T[]) ?? []) as T[]);
+		};
+
+		nimbusFailedTotal = rows<{ c: number }>('nf')[0]?.c ?? 0;
+
+		if (isOverview) {
+			Object.assign(m, rows<typeof m>('agg')[0] || {});
+			m.sessions = rows<{ c: number }>('sess')[0]?.c ?? 0;
+			Object.assign(prev, rows<typeof prev>('prev')[0] || {});
+			products = rows<ProductRow>('products');
+			topStates = rows<StateRow>('topStates');
+			statuses = rows<StatusRow>('statuses');
+			hours = rows<HourRow>('hours');
+			const ab = rows<{ c: number; v: number }>('ab')[0];
+			abandonedOpen = ab?.c ?? 0;
+			recoveryValue = ab?.v ?? 0;
+			orders = rows<OrderRow>('recent');
+			const byDay = new Map(rows<{ d: string; orders: number; sales: number }>('daily').map((r) => [r.d, r]));
+			series = [];
+			for (let i = chartDays - 1; i >= 0; i--) {
+				const dt = new Date(Date.now() + 330 * 60000 - i * 86400000).toISOString().slice(0, 10);
+				const r = byDay.get(dt);
+				series.push({ d: dt, orders: r?.orders ?? 0, sales: r?.sales ?? 0 });
+			}
+		} else if (view === 'settings') {
+			const s: Record<string, string> = {};
+			for (const r of rows<{ key: string; value: string }>('settings')) if (r.value) s[r.key] = r.value;
+			nimbusHasApiKey = !!s.nimbus_api_key;
+			nimbusPickupWarehouseId = s.nimbus_pickup_warehouse_id || '';
+			nimbusRtoWarehouseId = s.nimbus_rto_warehouse_id || '';
+		} else if (view === 'abandoned') {
+			const ab = rows<{ c: number; v: number }>('ab')[0];
+			abandonedOpen = ab?.c ?? 0;
+			recoveryValue = ab?.v ?? 0;
+			abandoned = rows<AbandonedRow>('abandonedList');
+		} else if (view === 'orders') {
+			orders = rows<OrderRow>('ordersList');
+		}
+	} catch (err) {
+		console.error('[admin] data load failed', err);
+		if (view === 'orders') errorMessage = 'Could not load orders.';
+	}
+}
+
+// ---------- Derived ----------
+const inr = (n: number) => '₹' + groupIN(n);
+const inrShort = (n: number) => (n >= 100000 ? '₹' + (n / 100000).toFixed(1) + 'L' : n >= 1000 ? '₹' + (n / 1000).toFixed(1) + 'k' : '₹' + Math.round(n));
+const pct = (n: number) => (n === 0 ? '0%' : n.toFixed(n < 10 ? 1 : 0) + '%');
+const convPct = m.sessions > 0 ? (m.orders / m.sessions) * 100 : 0;
+const codPct = m.orders > 0 ? (m.cod / m.orders) * 100 : 0;
+const onlinePct = m.orders > 0 ? ((m.orders - m.cod) / m.orders) * 100 : 0;
+const deliveredPct = m.orders > 0 ? (m.delivered / m.orders) * 100 : 0;
+const cancelledPct = m.orders > 0 ? (m.cancelled / m.orders) * 100 : 0;
+const aov = m.orders > 0 ? m.sales / m.orders : 0;
+const salesDelta = prev.sales > 0 ? ((m.sales - prev.sales) / prev.sales) * 100 : null;
+const ordersDelta = prev.orders > 0 ? ((m.orders - prev.orders) / prev.orders) * 100 : null;
+
+function qs(patch: Record<string, string | null>) {
+	const p = new URLSearchParams();
+	if (rawRange && !day) p.set('range', rawRange);
+	if (day) p.set('day', day);
+	if (view) p.set('view', view);
+	if (paymentFilter) p.set('payment', paymentFilter);
+	if (slugFilter) p.set('slug', slugFilter);
+	if (q) p.set('q', q);
+	for (const [k, v] of Object.entries(patch)) { if (v === null) p.delete(k); else p.set(k, v); }
+	const s = p.toString();
+	// Trailing slash → served straight by the Worker; '/admin' (no slash) would
+	// 301-redirect first, adding a round trip to every tab/filter click.
+	return '/admin/' + (s ? '?' + s : '');
+}
+const exportUrl = '/api/admin/export' + (paymentFilter ? `?payment=${paymentFilter}` : '');
+const todayISO = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+
+// chart geometry
+const chartW = 760, chartH = 220, cpx = 4, cpt = 14, cpb = 24;
+const maxSales = Math.max(1, ...series.map((s) => s.sales));
+const cW = chartW - cpx * 2, cH = chartH - cpt - cpb;
+const stepX = cW / Math.max(1, series.length - 1);
+const cpts = series.map((s, i) => ({ x: cpx + i * stepX, y: cpt + cH * (1 - s.sales / maxSales), ...s }));
+const linePath = cpts.map((p, i) => (i === 0 ? 'M' : 'L') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ');
+const areaPath = cpts.length ? `${linePath} L ${cpts[cpts.length - 1].x.toFixed(1)} ${chartH - cpb} L ${cpts[0].x.toFixed(1)} ${chartH - cpb} Z` : '';
+const dayLabel = (d: string) => { const dt = new Date(d + 'T00:00:00Z'); return `${dt.getUTCDate()} ${MONTHS[dt.getUTCMonth()]}`; };
+
+// donut geometry (COD vs Online)
+const R = 42, CIRC = 2 * Math.PI * R;
+const codArc = (codPct / 100) * CIRC;
+
+// fulfillment funnel
+const stMap = new Map(statuses.map((s) => [s.fulfillment_status, s.c]));
+const funnel = [
+	{ k: 'pending', label: 'Pending', c: stMap.get('pending') || 0, color: '#94a3b8' },
+	{ k: 'confirmed', label: 'Confirmed', c: stMap.get('confirmed') || 0, color: '#6366f1' },
+	{ k: 'in_transit', label: 'In transit', c: stMap.get('in_transit') || 0, color: '#3b82f6' },
+	{ k: 'delivered', label: 'Delivered', c: stMap.get('delivered') || 0, color: '#10b981' },
+	{ k: 'cancelled', label: 'Cancelled', c: (stMap.get('cancelled') || 0) + (stMap.get('rto') || 0), color: '#ef4444' },
+];
+const funnelMax = Math.max(1, ...funnel.map((f) => f.c));
+
+// hours
+const hourMap = new Map(hours.map((h) => [h.h, h.c]));
+const hourBars = Array.from({ length: 24 }, (_, i) => ({ h: i, c: hourMap.get(String(i).padStart(2, '0')) || 0 }));
+const hourMax = Math.max(1, ...hourBars.map((h) => h.c));
+const topStateMax = Math.max(1, ...topStates.map((s) => s.orders));
+
+const kpis = [
+	{ label: 'Sales', value: inr(m.sales), delta: salesDelta },
+	{ label: 'Orders', value: groupIN(m.orders), delta: ordersDelta },
+	{ label: 'Sessions', value: groupIN(m.sessions), delta: null },
+	{ label: 'Conversion', value: pct(convPct), delta: null },
+	{ label: 'Avg order', value: inr(aov), delta: null },
+];
+const tabs = [
+	{ k: null as string | null, label: 'Overview', active: !view || (view !== 'orders' && view !== 'abandoned' && view !== 'settings') },
+	{ k: 'orders', label: 'Orders', active: view === 'orders' },
+	{ k: 'abandoned', label: 'Abandoned', active: view === 'abandoned' },
+	{ k: 'settings', label: 'Settings', active: view === 'settings' },
+];
+const fClass = (s: string) => ({
+	delivered: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20', cancelled: 'bg-red-50 text-red-700 ring-red-600/20', rto: 'bg-orange-50 text-orange-700 ring-orange-600/20',
+	in_transit: 'bg-blue-50 text-blue-700 ring-blue-600/20', confirmed: 'bg-indigo-50 text-indigo-700 ring-indigo-600/20', pending: 'bg-gray-50 text-gray-600 ring-gray-500/20',
+}[s] || 'bg-gray-50 text-gray-600 ring-gray-500/20');
+// Uniform status/pay pill.
+const pill = 'inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold ring-1 ring-inset';
+const webhookUrl = `${url.origin}/api/nimbus/webhook?key=YOUR_SECRET`;
+---
+
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>JalVed — Admin</title>
+	</head>
+	<body class="min-h-screen bg-[#f6f7f9] font-sans text-[#0f172a] antialiased">
+		{
+			!authed ? (
+				<div class="mx-auto flex min-h-screen max-w-sm flex-col justify-center px-4">
+					<div class="rounded-2xl border border-gray-200/80 bg-white p-6 shadow-[0_1px_3px_rgba(0,0,0,0.05),0_20px_40px_-20px_rgba(0,0,0,0.1)]">
+						<div class="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-[#16311f] text-sm font-black text-white">JV</div>
+						<h1 class="mt-4 text-center text-lg font-bold tracking-tight">JalVed Admin</h1>
+						<p class="mt-0.5 text-center text-xs text-gray-500">Enter your access token to continue</p>
+						<form method="get" class="mt-5 flex flex-col gap-3">
+							<input id="token" name="token" type="password" required autofocus placeholder="Access token" aria-label="Access token" class="rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none transition focus:border-[#16311f] focus:ring-2 focus:ring-[#16311f]/15" />
+							<button type="submit" class="rounded-lg bg-[#16311f] px-3 py-2.5 text-sm font-semibold text-white transition active:opacity-90">Sign in</button>
+						</form>
+					</div>
+				</div>
+			) : (
+				<div class="mx-auto max-w-6xl px-3 pb-20 pt-5 lg:px-6">
+					{/* Header */}
+					<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+						<div class="flex items-center gap-3">
+							<div class="flex h-10 w-10 items-center justify-center rounded-xl bg-[#16311f] text-sm font-black text-white shadow-sm">JV</div>
+							<div>
+								<h1 class="text-lg font-bold leading-tight tracking-tight">JalVed Admin</h1>
+								<p class="text-xs text-gray-500">{rangeLabel} · {view === 'orders' ? 'Orders' : view === 'abandoned' ? 'Abandoned checkouts' : view === 'settings' ? 'Settings' : 'Overview'}</p>
+							</div>
+						</div>
+						<div class="flex items-center gap-2">
+							<form method="get" class="hidden items-center gap-1.5 sm:flex">
+								<input type="date" name="day" value={day || ''} max={todayISO} class="h-9 rounded-lg border border-gray-200 bg-white px-2.5 text-xs text-gray-700 outline-none transition focus:border-gray-400" />
+								<button class="h-9 rounded-lg border border-gray-200 bg-white px-3 text-xs font-semibold text-gray-700 transition hover:bg-gray-50">Go</button>
+							</form>
+							<a href={exportUrl} class="flex h-9 items-center gap-1.5 rounded-lg bg-[#16311f] px-3.5 text-xs font-semibold text-white transition active:opacity-90">
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+								Export CSV
+							</a>
+						</div>
+					</div>
+
+					{/* View switcher (segmented) + range chips */}
+					<div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+						<nav class="inline-flex rounded-lg bg-gray-200/60 p-0.5" aria-label="Views">
+							{tabs.map((t) => (
+								<a href={qs({ view: t.k, payment: null, slug: null, q: null })} class:list={['rounded-md px-3.5 py-1.5 text-xs font-semibold transition', t.active ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700']}>
+									{t.label}
+								</a>
+							))}
+						</nav>
+						<div class="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+							{Object.entries(RANGES).map(([k, label]) => (
+								<a href={qs({ range: k, day: null })} class:list={['whitespace-nowrap rounded-full px-3 py-1.5 text-[11px] font-semibold transition', range === k ? 'bg-[#16311f] text-white' : 'border border-gray-200 bg-white text-gray-600 hover:border-gray-300']}>
+									{label}
+								</a>
+							))}
+							{range === 'day' && <span class="whitespace-nowrap rounded-full bg-[#16311f] px-3 py-1.5 text-[11px] font-semibold text-white">{day}</span>}
+						</div>
+					</div>
+
+					{nimbusFailedTotal > 0 && (
+						<a href={qs({ view: 'settings' })} class="mb-5 flex items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 transition hover:bg-red-100/60">
+							<span class="flex items-center gap-2 text-sm font-semibold text-red-700">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+								{nimbusFailedTotal} order{nimbusFailedTotal > 1 ? 's' : ''} failed to push to Nimbus
+							</span>
+							<span class="text-xs font-bold text-red-700">Fix in Settings →</span>
+						</a>
+					)}
+
+					{view === 'settings' ? (
+						<div class="flex flex-col gap-3">
+							{url.searchParams.get('saved') === '1' && (
+								<div class="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
+									<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="flex-none"><path d="M4 13l5 5L20 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+									Nimbus API key and warehouse selection saved.
+								</div>
+							)}
+
+							<div class="rounded-xl border border-gray-200/80 bg-white p-5">
+								<p class="text-[13px] font-semibold text-gray-800">Connect NimbusPost API</p>
+								<p class="mt-0.5 text-xs text-gray-500">In NimbusPost, open Settings → API and generate an API key. Orders are imported for manual caller verification; no courier or autoship rule is triggered.</p>
+								<form id="jv-nimbus-form" method="post" action="/api/admin/settings" class="mt-3 grid gap-3 sm:grid-cols-2">
+									<label class="block sm:col-span-2">
+										<span class="text-[11px] font-semibold text-gray-600">NimbusPost API key</span>
+										<input name="nimbus_api_key" type="password" autocomplete="new-password" placeholder={nimbusHasApiKey ? '•••••• saved — blank keeps it' : 'NP-API-KEY'} class="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-gray-500" />
+									</label>
+									<div class="flex items-end">
+										<button id="jv-nimbus-connect" type="button" class="rounded-lg bg-gray-100 px-4 py-2 text-sm font-semibold text-gray-700 active:bg-gray-200">Fetch warehouses</button>
+									</div>
+									<div id="jv-nimbus-connect-out" class="hidden rounded-lg px-3 py-2 text-xs sm:self-end"></div>
+									<label class="block">
+										<span class="text-[11px] font-semibold text-gray-600">Pickup warehouse</span>
+										<select id="jv-nimbus-pickup" name="nimbus_pickup_warehouse_id" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-gray-500">
+											<option value="">Fetch warehouses first</option>
+											{nimbusPickupWarehouseId && <option value={nimbusPickupWarehouseId} selected>Saved warehouse · ID {nimbusPickupWarehouseId}</option>}
+										</select>
+									</label>
+									<p class="text-[11px] text-gray-400 sm:col-span-2">Warehouse selection is optional here; callers can choose shipping details manually in NimbusPost after verification.</p>
+									<label class="block">
+										<span class="text-[11px] font-semibold text-gray-600">RTO warehouse</span>
+										<select id="jv-nimbus-rto" name="nimbus_rto_warehouse_id" class="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:border-gray-500">
+											<option value="">Same as pickup warehouse</option>
+											{nimbusRtoWarehouseId && <option value={nimbusRtoWarehouseId} selected>Saved warehouse · ID {nimbusRtoWarehouseId}</option>}
+										</select>
+									</label>
+									<div class="flex items-end sm:col-span-2">
+										<button type="submit" class="rounded-lg bg-[#16311f] px-4 py-2 text-sm font-semibold text-white active:opacity-90">Save credentials</button>
+									</div>
+								</form>
+							</div>
+
+							<div class="grid gap-3 lg:grid-cols-2">
+							<div class="rounded-xl border border-gray-200/80 bg-white p-5">
+								<div class="flex items-center justify-between gap-3">
+									<div>
+										<p class="text-[13px] font-semibold text-gray-800">Store logo</p>
+										<p class="mt-0.5 text-xs text-gray-500">PNG/JPEG/WEBP/SVG, up to 2 MB. Use a tightly-cropped high-res file.</p>
+									</div>
+									<img src="/api/logo" alt="Logo" width="120" height="67" class="h-10 w-auto flex-none" />
+								</div>
+								<form method="post" action="/api/admin/logo" enctype="multipart/form-data" class="mt-3 flex flex-wrap items-center gap-2">
+									<input type="file" name="logo" accept="image/png,image/jpeg,image/webp,image/svg+xml" required class="text-xs text-gray-700 file:mr-2 file:rounded-md file:border-0 file:bg-gray-100 file:px-3 file:py-1.5 file:text-xs file:font-semibold" />
+									<button type="submit" class="rounded-lg bg-[#2f4a1f] px-3 py-1.5 text-xs font-semibold text-white active:opacity-90">Upload</button>
+								</form>
+							</div>
+							<div class="rounded-xl border border-gray-200/80 bg-white p-5">
+								<p class="text-[13px] font-semibold text-gray-800">Nimbus delivery webhook</p>
+								<p class="mt-0.5 text-xs text-gray-500">Add this in Nimbus so delivery / cancellation status flows into analytics.</p>
+								<code class="mt-2 block overflow-x-auto whitespace-nowrap rounded-lg bg-gray-900 px-3 py-2 text-[11px] text-emerald-300">{webhookUrl}</code>
+								<p class="mt-2 text-[11px] text-gray-400">Set the secret: <span class="font-mono">wrangler secret put NIMBUS_WEBHOOK_SECRET</span></p>
+								<div class="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+									<button id="jv-nimbus-test" type="button" class="rounded-lg bg-gray-100 px-3 py-1.5 text-xs font-semibold text-gray-700 active:bg-gray-200">Test connection</button>
+									<button id="jv-nimbus-retry" type="button" class="rounded-lg bg-[#16311f] px-3 py-1.5 text-xs font-semibold text-white active:opacity-90">Retry failed pushes</button>
+								</div>
+								<pre id="jv-nimbus-out" class="mt-2 hidden max-h-48 overflow-auto whitespace-pre-wrap rounded-lg bg-gray-50 p-2 text-[10px] text-gray-700" />
+							</div>
+						</div>
+					</div>
+					) : view === 'abandoned' ? (
+						<div>
+							<div class="mb-4 flex items-center gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+								<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" class="flex-none text-amber-600"><path d="M12 8v4m0 4h.01M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0Z" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+								<p class="text-sm font-semibold text-amber-800">{abandonedOpen} open abandoned checkouts · {inr(recoveryValue)} recoverable</p>
+							</div>
+							{abandoned.length === 0 ? (
+								<div class="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-10 text-center text-sm text-gray-400">No abandoned checkouts yet.</div>
+							) : (
+								<ul class="grid gap-3 sm:grid-cols-2">
+									{abandoned.map((a) => (
+										<li class="rounded-xl border border-gray-200/80 bg-white p-4">
+											<div class="flex items-start justify-between gap-2">
+												<div>
+													<p class="text-sm font-semibold text-gray-800">{a.name || 'Unknown'}</p>
+													<a href={`tel:${a.phone}`} class="text-xs font-semibold text-[#16311f] hover:underline">{a.phone}</a>
+												</div>
+												<span class="text-[10px] text-gray-400">{formatIST(a.updated_at)}</span>
+											</div>
+											<p class="mt-2 text-xs font-medium text-gray-600">{a.product_title}{a.variant_title ? ` (${a.variant_title})` : ''}</p>
+											<p class="mt-0.5 text-xs text-gray-400">{[a.address, a.city, a.state, a.pincode].filter(Boolean).join(', ')}</p>
+										</li>
+									))}
+								</ul>
+							)}
+						</div>
+					) : view === 'orders' ? (
+						<div>
+							<form method="get" class="mb-3 flex flex-wrap items-center gap-2">
+								<input type="hidden" name="view" value="orders" />
+								{rawRange && !day && <input type="hidden" name="range" value={rawRange} />}
+								{day && <input type="hidden" name="day" value={day} />}
+								<input name="q" value={q} placeholder="Search order #, phone, name…" class="h-9 min-w-0 flex-1 rounded-lg border border-gray-200 bg-white px-3 text-sm outline-none transition focus:border-[#16311f] focus:ring-2 focus:ring-[#16311f]/10" />
+								<button class="h-9 rounded-lg bg-[#16311f] px-4 text-sm font-semibold text-white transition active:opacity-90">Search</button>
+							</form>
+							<div class="mb-4 flex flex-wrap gap-1.5 text-[11px] font-semibold">
+								{slugFilter && <a href={qs({ slug: null })} class="rounded-full bg-[#16311f] px-3 py-1.5 text-white">{productTitle.get(slugFilter) || slugFilter} ✕</a>}
+								{[{ k: null as string | null, label: 'All' }, { k: 'cod', label: 'COD' }, { k: 'online_requested', label: 'Prepaid' }].map((f) => (
+									<a href={qs({ payment: f.k })} class:list={['rounded-full px-3 py-1.5 transition', (paymentFilter || null) === f.k ? 'bg-[#16311f] text-white' : 'border border-gray-200 bg-white text-gray-600 hover:border-gray-300']}>{f.label}</a>
+								))}
+							</div>
+							{errorMessage && <p class="mb-3 text-sm text-red-600">{errorMessage}</p>}
+							{orders.length === 0 ? (
+								<div class="rounded-xl border border-dashed border-gray-300 bg-white px-4 py-10 text-center text-sm text-gray-400">No orders match.</div>
+							) : (
+								<ul class="grid gap-3 lg:grid-cols-2">
+									{orders.map((o) => {
+										let items: OrderItem[] = [];
+										try { items = JSON.parse(o.items_json); } catch { items = []; }
+										const pay = o.payment_status === 'paid' ? { l: 'Paid', c: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20' } : o.payment_method === 'online_requested' ? { l: 'Unpaid', c: 'bg-amber-50 text-amber-700 ring-amber-600/20' } : { l: 'COD', c: 'bg-gray-50 text-gray-600 ring-gray-500/20' };
+										return (
+											<li class="rounded-xl border border-gray-200/80 bg-white p-4">
+												<div class="flex items-start justify-between gap-2">
+													<div>
+														<p class="text-sm font-semibold [font-variant-numeric:tabular-nums]">{o.order_number}</p>
+														<p class="text-[11px] text-gray-400">{formatIST(o.created_at)}</p>
+													</div>
+													<div class="flex flex-wrap justify-end gap-1">
+														<span class={`${pill} ${pay.c}`}>{pay.l}</span>
+														<span class={`${pill} ${fClass(o.fulfillment_status)}`}>{o.fulfillment_status.replace('_', ' ')}</span>
+													</div>
+												</div>
+												<div class="mt-2.5 text-sm"><p class="font-medium text-gray-800">{o.name}</p><p class="text-xs text-gray-500">{o.phone} · {o.city}, {o.state} — {o.pincode}</p></div>
+												<div class="mt-2.5 border-t border-gray-100 pt-2 text-xs text-gray-600">
+													{items.map((it) => <p>{it.title}{it.variant ? ` (${it.variant})` : ''} × {it.qty}</p>)}
+												</div>
+												<div class="mt-2.5 flex items-center justify-between border-t border-gray-100 pt-2.5">
+													<span class="flex min-w-0 items-center gap-1.5 truncate text-[11px] text-gray-400" title={o.nimbus_error || ''}>
+														{o.nimbus_status === 'pushed' && <><span class="h-1.5 w-1.5 flex-none rounded-full bg-emerald-500" /> Nimbus{o.nimbus_id ? ` · ${o.nimbus_id}` : ''}</>}
+														{o.nimbus_status === 'failed' && <><span class="h-1.5 w-1.5 flex-none rounded-full bg-red-500" /> <span class="truncate text-red-500">Nimbus: {o.nimbus_error || 'failed'}</span></>}
+													</span>
+													<span class="flex-none text-sm font-semibold [font-variant-numeric:tabular-nums]">{inr(o.total)}</span>
+												</div>
+											</li>
+										);
+									})}
+								</ul>
+							)}
+						</div>
+					) : (
+						<div class="flex flex-col gap-4">
+							{/* KPI row */}
+							<div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+								{kpis.map((k) => (
+									<div class="rounded-xl border border-gray-200/80 bg-white p-4">
+										<p class="text-[11px] font-medium uppercase tracking-wide text-gray-400">{k.label}</p>
+										<div class="mt-1.5 flex items-baseline gap-2">
+											<p class="text-xl font-bold tracking-tight [font-variant-numeric:tabular-nums]">{k.value}</p>
+											{k.delta !== null && (
+												<span class:list={['inline-flex items-center gap-0.5 rounded-md px-1 py-0.5 text-[10px] font-semibold', k.delta >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-600']}>
+													<svg width="9" height="9" viewBox="0 0 24 24" fill="none" aria-hidden="true" class:list={[k.delta >= 0 ? '' : 'rotate-180']}><path d="M12 19V5m0 0-6 6m6-6 6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+													{Math.abs(k.delta).toFixed(0)}%
+												</span>
+											)}
+										</div>
+									</div>
+								))}
+							</div>
+
+							{/* Chart + payment split */}
+							<div class="grid gap-3 lg:grid-cols-3">
+								<div class="overflow-hidden rounded-xl bg-gradient-to-br from-[#16311f] via-[#0e2417] to-[#09140d] p-5 text-white lg:col-span-2">
+									<div class="flex items-end justify-between">
+										<div>
+											<p class="text-[11px] font-medium uppercase tracking-wide text-white/40">Revenue · {rangeLabel}</p>
+											<p class="mt-1.5 text-3xl font-bold tracking-tight [font-variant-numeric:tabular-nums]">{inr(m.sales)}</p>
+											<p class="mt-1 text-xs text-white/45">{m.orders} orders · AOV {inr(aov)}</p>
+										</div>
+										{salesDelta !== null && (
+											<span class:list={['inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-semibold', salesDelta >= 0 ? 'bg-emerald-400/15 text-emerald-300' : 'bg-red-400/15 text-red-300']}>
+												<svg width="10" height="10" viewBox="0 0 24 24" fill="none" aria-hidden="true" class:list={[salesDelta >= 0 ? '' : 'rotate-180']}><path d="M12 19V5m0 0-6 6m6-6 6 6" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+												{Math.abs(salesDelta).toFixed(0)}% vs prev
+											</span>
+										)}
+									</div>
+									<svg viewBox={`0 0 ${chartW} ${chartH}`} class="mt-3 h-44 w-full" preserveAspectRatio="none" role="img" aria-label="revenue">
+										<defs><linearGradient id="jvA" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#7fe0a0" stop-opacity="0.5" /><stop offset="100%" stop-color="#7fe0a0" stop-opacity="0" /></linearGradient></defs>
+										{[0.25, 0.5, 0.75].map((f) => <line x1="0" x2={chartW} y1={cpt + cH * f} y2={cpt + cH * f} stroke="#fff" stroke-opacity="0.06" />)}
+										{areaPath && <path d={areaPath} fill="url(#jvA)" />}
+										{linePath && <path d={linePath} fill="none" stroke="#7fe0a0" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />}
+										{cpts.length ? <circle cx={cpts[cpts.length - 1].x} cy={cpts[cpts.length - 1].y} r="4" fill="#7fe0a0" /> : null}
+										{cpts.map((p, i) => {
+											if (i % Math.ceil(cpts.length / 6) !== 0 && i !== cpts.length - 1) return null;
+											return <text x={p.x} y={chartH - 5} text-anchor="middle" font-size="10" fill="#fff" fill-opacity="0.4">{dayLabel(p.d)}</text>;
+										})}
+									</svg>
+								</div>
+
+								{/* Payment donut */}
+								<div class="rounded-xl border border-gray-200/80 bg-white p-5">
+									<p class="text-[13px] font-semibold text-gray-800">Payment split</p>
+									<div class="mt-4 flex items-center gap-5">
+										<div class="relative h-24 w-24 flex-none">
+											<svg viewBox="0 0 100 100" class="h-full w-full -rotate-90">
+												<circle cx="50" cy="50" r={R} fill="none" stroke="#f1f2f4" stroke-width="11" />
+												<circle cx="50" cy="50" r={R} fill="none" stroke="#16311f" stroke-width="11" stroke-dasharray={`${codArc} ${CIRC}`} stroke-linecap="round" />
+											</svg>
+											<div class="absolute inset-0 flex flex-col items-center justify-center">
+												<span class="text-sm font-bold leading-none [font-variant-numeric:tabular-nums]">{pct(codPct)}</span>
+												<span class="mt-0.5 text-[9px] font-medium uppercase tracking-wide text-gray-400">COD</span>
+											</div>
+										</div>
+										<div class="min-w-0 flex-1 text-sm">
+											<p class="flex items-center gap-2"><span class="h-2 w-2 flex-none rounded-full bg-[#16311f]" /> <span class="text-gray-600">COD</span> <span class="ml-auto font-semibold [font-variant-numeric:tabular-nums]">{pct(codPct)}</span></p>
+											<p class="mt-2 flex items-center gap-2"><span class="h-2 w-2 flex-none rounded-full bg-gray-300" /> <span class="text-gray-600">Prepaid</span> <span class="ml-auto font-semibold [font-variant-numeric:tabular-nums]">{pct(onlinePct)}</span></p>
+											<p class="mt-3 border-t border-gray-100 pt-2.5 text-xs text-gray-400">{m.prepaid} paid online</p>
+										</div>
+									</div>
+								</div>
+							</div>
+
+							{/* Secondary KPI strip */}
+							<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+								{[
+									{ label: 'Delivered', value: pct(deliveredPct), sub: `${m.delivered} orders`, c: 'text-emerald-600' },
+									{ label: 'Cancelled/RTO', value: pct(cancelledPct), sub: `${m.cancelled} orders`, c: 'text-red-600' },
+									{ label: 'On Nimbus', value: groupIN(m.nimbus), sub: 'pushed', c: 'text-gray-900' },
+									{ label: 'Abandoned', value: groupIN(abandonedOpen), sub: `${inr(recoveryValue)} value`, c: 'text-amber-600' },
+								].map((t) => (
+									<div class="rounded-xl border border-gray-200/80 bg-white p-4">
+										<p class="text-[11px] font-medium uppercase tracking-wide text-gray-400">{t.label}</p>
+										<p class:list={['mt-1 text-lg font-bold [font-variant-numeric:tabular-nums]', t.c]}>{t.value}</p>
+										<p class="text-[11px] text-gray-400">{t.sub}</p>
+									</div>
+								))}
+							</div>
+
+							{/* Two-column: fulfillment funnel + peak hours */}
+							<div class="grid gap-3 lg:grid-cols-2">
+								<div class="rounded-xl border border-gray-200/80 bg-white p-5">
+									<p class="text-[13px] font-semibold text-gray-800">Fulfillment funnel</p>
+									<div class="mt-4 flex flex-col gap-3">
+										{funnel.map((f) => (
+											<div>
+												<div class="flex items-center justify-between text-xs"><span class="text-gray-500">{f.label}</span><span class="font-semibold [font-variant-numeric:tabular-nums]">{f.c}</span></div>
+												<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100"><div style={`width:${(f.c / funnelMax) * 100}%;background:${f.color}`} class="h-full rounded-full" /></div>
+											</div>
+										))}
+									</div>
+								</div>
+								<div class="rounded-xl border border-gray-200/80 bg-white p-5">
+									<p class="text-[13px] font-semibold text-gray-800">Orders by hour <span class="font-normal text-gray-400">· IST</span></p>
+									<div class="mt-5 flex h-24 items-end gap-[3px]">
+										{hourBars.map((h) => (
+											<div class="flex flex-1 flex-col items-center justify-end" title={`${h.h}:00 — ${h.c}`}>
+												<div class="w-full rounded-sm bg-[#16311f]" style={`height:${Math.max(2, (h.c / hourMax) * 100)}%;opacity:${h.c ? 1 : 0.12}`} />
+											</div>
+										))}
+									</div>
+									<div class="mt-1.5 flex justify-between text-[10px] text-gray-400"><span>12a</span><span>6a</span><span>12p</span><span>6p</span><span>11p</span></div>
+								</div>
+							</div>
+
+							{/* Product performance + top states */}
+							<div class="grid gap-3 lg:grid-cols-2">
+								<div class="overflow-hidden rounded-xl border border-gray-200/80 bg-white">
+									<div class="flex items-center justify-between px-5 pt-4"><h2 class="text-[13px] font-semibold text-gray-800">Top products</h2><span class="text-[11px] text-gray-400">{rangeLabel}</span></div>
+									<div class="mt-2 divide-y divide-gray-100">
+										{products.length === 0 ? <p class="px-5 py-6 text-sm text-gray-400">No orders in this period.</p> : products.map((p) => {
+											const dP = p.orders > 0 ? (p.delivered / p.orders) * 100 : 0;
+											const cP = p.orders > 0 ? (p.cancelled / p.orders) * 100 : 0;
+											return (
+												<a href={qs({ view: 'orders', slug: p.primary_slug })} class="block px-5 py-3 transition hover:bg-gray-50/70">
+													<div class="flex items-center justify-between gap-2"><p class="line-clamp-1 text-sm font-medium text-gray-800">{productTitle.get(p.primary_slug) || p.primary_slug}</p><p class="flex-none text-sm font-semibold [font-variant-numeric:tabular-nums]">{inr(p.sales)}</p></div>
+													<div class="mt-1 flex items-center gap-3 text-[11px] text-gray-400"><span>{p.orders} orders</span><span class="text-emerald-600">{pct(dP)} delivered</span><span class="text-red-500">{pct(cP)} cancelled</span></div>
+													<div class="mt-1.5 flex h-1 overflow-hidden rounded-full bg-gray-100"><div class="bg-emerald-500" style={`width:${dP}%`} /><div class="bg-red-400" style={`width:${cP}%`} /></div>
+												</a>
+											);
+										})}
+									</div>
+								</div>
+								<div class="overflow-hidden rounded-xl border border-gray-200/80 bg-white">
+									<div class="flex items-center justify-between px-5 pt-4"><h2 class="text-[13px] font-semibold text-gray-800">Top states</h2><span class="text-[11px] text-gray-400">by orders</span></div>
+									<div class="mt-3 flex flex-col gap-3 px-5 pb-5">
+										{topStates.length === 0 ? <p class="py-4 text-sm text-gray-400">No data.</p> : topStates.map((s) => (
+											<div>
+												<div class="flex items-center justify-between text-xs"><span class="font-medium text-gray-600">{s.state}</span><span class="text-gray-400 [font-variant-numeric:tabular-nums]">{s.orders} · {inr(s.sales)}</span></div>
+												<div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-gray-100"><div class="h-full rounded-full bg-[#16311f]" style={`width:${(s.orders / topStateMax) * 100}%`} /></div>
+											</div>
+										))}
+									</div>
+								</div>
+							</div>
+
+							{/* Recent orders */}
+							<div class="overflow-hidden rounded-xl border border-gray-200/80 bg-white">
+								<div class="flex items-center justify-between px-5 pt-4"><h2 class="text-[13px] font-semibold text-gray-800">Recent orders</h2><a href={qs({ view: 'orders' })} class="text-xs font-semibold text-[#16311f] hover:underline">View all →</a></div>
+								{orders.length === 0 ? <p class="px-5 py-6 text-sm text-gray-400">No orders yet.</p> : (
+									<div class="mt-2 divide-y divide-gray-100">
+										{orders.map((o) => (
+											<div class="flex items-center justify-between gap-2 px-5 py-3">
+												<div class="min-w-0"><p class="truncate text-sm font-medium text-gray-800">{o.order_number} <span class="text-gray-400">·</span> {o.name}</p><p class="text-[11px] text-gray-400">{o.phone} · {o.city}, {o.state}</p></div>
+												<div class="flex flex-none items-center gap-2.5">
+													<span class={`${pill} ${fClass(o.fulfillment_status)}`}>{o.fulfillment_status.replace('_', ' ')}</span>
+													<span class="text-sm font-semibold [font-variant-numeric:tabular-nums]">{inr(o.total)}</span>
+												</div>
+											</div>
+										))}
+									</div>
+								)}
+							</div>
+						</div>
+					)}
+				</div>
+			)
+		}
+		<script is:inline>
+			(function () {
+				var out = document.getElementById('jv-nimbus-out');
+				var connectOut = document.getElementById('jv-nimbus-connect-out');
+				function show(t) { if (out) { out.classList.remove('hidden'); out.textContent = t; } }
+				function connectMessage(t, ok) { if (connectOut) { connectOut.classList.remove('hidden', 'bg-red-50', 'text-red-700', 'bg-emerald-50', 'text-emerald-700'); connectOut.classList.add(ok ? 'bg-emerald-50' : 'bg-red-50', ok ? 'text-emerald-700' : 'text-red-700'); connectOut.textContent = t; } }
+				function busy(btn, on) { if (btn) { btn.disabled = on; btn.style.opacity = on ? '0.6' : ''; } }
+				var pickupSelect = document.getElementById('jv-nimbus-pickup');
+				var rtoSelect = document.getElementById('jv-nimbus-rto');
+				function fillWarehouses(rows) {
+					[pickupSelect, rtoSelect].forEach(function (select, index) {
+						if (!select) return;
+						var selected = select.value;
+						select.textContent = '';
+						if (index === 1) { var same = document.createElement('option'); same.value = ''; same.textContent = 'Same as pickup warehouse'; select.appendChild(same); }
+						(rows || []).forEach(function (w) {
+							var option = document.createElement('option'); option.value = String(w.id || ''); option.textContent = (w.name || 'Warehouse') + ' · ID ' + w.id; if (option.value === selected) option.selected = true; select.appendChild(option);
+						});
+						if (!select.options.length) { var empty = document.createElement('option'); empty.value = ''; empty.textContent = 'No warehouses returned'; select.appendChild(empty); }
+					});
+				}
+				var connectBtn = document.getElementById('jv-nimbus-connect');
+				var connectForm = document.getElementById('jv-nimbus-form');
+				if (connectBtn && connectForm) connectBtn.addEventListener('click', function () {
+					busy(connectBtn, true); connectMessage('Checking API key and fetching warehouses…', true);
+					fetch('/api/admin/nimbus-connect', { method: 'POST', body: new FormData(connectForm) }).then(function (r) { return r.json(); })
+						.then(function (d) { if (!d.ok) throw new Error(d.error || 'Nimbus API request failed'); fillWarehouses(d.warehouses); connectMessage('Warehouses loaded. Select pickup and RTO locations, then save.', true); })
+						.catch(function (e) { connectMessage(e.message, false); })
+						.finally(function () { busy(connectBtn, false); });
+				});
+				var testBtn = document.getElementById('jv-nimbus-test');
+				if (testBtn) testBtn.addEventListener('click', function () {
+					busy(testBtn, true); show('Testing Nimbus API key…');
+					fetch('/api/admin/nimbus-test').then(function (r) { return r.json(); })
+						.then(function (d) { if (d.ok) fillWarehouses(d.warehouses); show(d.ok ? '✅ Nimbus connection OK\n\nWarehouses:\n' + JSON.stringify(d.warehouses || [], null, 2) + '\n\nConfigured: ' + JSON.stringify(d.configured, null, 2) : '❌ Nimbus connection FAILED\n\n' + (d.error || 'Unknown error') + '\n\nConfigured: ' + JSON.stringify(d.configured, null, 2)); })
+						.catch(function (e) { show('Error: ' + e); })
+						.finally(function () { busy(testBtn, false); });
+				});
+				var retryBtn = document.getElementById('jv-nimbus-retry');
+				if (retryBtn) retryBtn.addEventListener('click', function () {
+					busy(retryBtn, true); show('Retrying failed Nimbus pushes…');
+					fetch('/api/admin/nimbus-retry', { method: 'POST', headers: { 'Content-Type': 'application/json' } }).then(function (r) { return r.json(); })
+						.then(function (d) { show(d.ok ? '✅ ' + d.succeeded + '/' + d.attempted + ' pushed\n\n' + JSON.stringify(d.results, null, 2) : '❌ ' + (d.error || 'failed')); })
+						.catch(function (e) { show('Error: ' + e); })
+						.finally(function () { busy(retryBtn, false); });
+				});
+			})();
+		</script>
+	</body>
+</html>

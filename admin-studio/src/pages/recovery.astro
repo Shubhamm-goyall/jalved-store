@@ -1,0 +1,55 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { getRecoveryLeads, parseDateRange, parseRecoveryFilters, rangeQuery, type RecoveryLead } from '../lib/data';
+import { getRecoveryUpdates, type RecoveryUpdate } from '../lib/studio-db';
+import { dateTime, money, number } from '../lib/format';
+import { studioPath } from '../lib/base';
+
+const range = parseDateRange(Astro.url.searchParams);
+const filters = parseRecoveryFilters(Astro.url.searchParams);
+const requestedStatus = Astro.url.searchParams.get('status') || 'active';
+const statusFilter = ['active','open','contacted','recovered','not_interested','all'].includes(requestedStatus) ? requestedStatus : 'active';
+const { leads, counts } = await getRecoveryLeads(range, filters);
+let updates: RecoveryUpdate[] = [];
+let studioError = '';
+try { updates = await getRecoveryUpdates(); } catch (error) { studioError = error instanceof Error ? error.message : 'Studio call status is unavailable.'; }
+const updatesByKey = new Map(updates.map((item)=>[item.lead_key,item]));
+const updateFor = (lead: RecoveryLead) => [lead.key, ...lead.aliases]
+	.map((key) => updatesByKey.get(key))
+	.filter((update): update is RecoveryUpdate => Boolean(update))
+	.sort((left,right)=>right.updated_at.localeCompare(left.updated_at))[0];
+const enriched = leads.map((lead)=>{ const update=updateFor(lead); return { ...lead, update, status: update?.status || 'open' }; });
+const visible = enriched.filter((lead)=>statusFilter==='all' || (statusFilter==='active' ? !['recovered','not_interested'].includes(lead.status) : lead.status===statusFilter));
+const codLeads = visible.filter((lead)=>lead.method==='cod');
+const prepaidLeads = visible.filter((lead)=>lead.method==='prepaid');
+const recovered = enriched.filter((lead)=>lead.status==='recovered').length;
+const params = new URLSearchParams(Astro.url.searchParams);
+const returnTo = studioPath(`/recovery${params.size ? `?${params}` : ''}`);
+const linkFor = (method: string) => { const next = new URLSearchParams(Astro.url.searchParams); if (method==='all') next.delete('method'); else next.set('method',method); return studioPath(`/recovery?${next}`); };
+const statusLink = (status: string) => { const next = new URLSearchParams(Astro.url.searchParams); next.set('status',status); return studioPath(`/recovery?${next}`); };
+const addressFor = (lead: RecoveryLead) => [lead.address,lead.landmark,lead.city,lead.state,lead.pincode].filter(Boolean).join(', ');
+---
+<AppShell title="Recovery calls" active="recovery" eyebrow="Operate" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<div class="page-intro"><p>Caller-ready customers with complete checkout details who have not placed any order. Each phone appears once using its latest COD or prepaid intent. Production remains read-only; call outcomes live only in Studio.</p><a class="button" href={studioPath(`/checkout?${rangeQuery(range)}`)}>View checkout analytics</a></div>
+		{studioError && <div class="notice notice-danger"><div><strong>Call tracking is unavailable</strong><p>{studioError}</p></div></div>}
+		<section class="metric-grid metric-grid-four">
+			<article class="metric featured"><div class="metric-label"><span>COD / no-online leads</span></div><p class="metric-value">{number(counts.cod)}</p><p class="metric-note">{money(counts.codValue)} captured value</p></article>
+			<article class="metric"><div class="metric-label"><span>Prepaid leads</span></div><p class="metric-value">{number(counts.prepaid)}</p><p class="metric-note">{money(counts.prepaidValue)} captured value</p></article>
+			<article class="metric"><div class="metric-label"><span>Visible results</span></div><p class="metric-value">{number(visible.length)}</p><p class="metric-note">After product/name/status filters</p></article>
+			<article class="metric"><div class="metric-label"><span>Caller recovered</span></div><p class="metric-value">{number(recovered)}</p><p class="metric-note">Studio-owned recovery status</p></article>
+		</section>
+
+		<div class="notice section-gap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg><div><strong>Who appears here</strong><p>Only complete, caller-usable checkout details are eligible. Anyone whose phone exists in orders—COD or prepaid—is excluded across all dates. Multiple attempts are consolidated into one card using the customer’s latest genuine intent.</p></div></div>
+
+		<form class="recovery-filters section-gap" method="get" action={studioPath('/recovery')}>
+			<input type="hidden" name="range" value={range.key}/>{range.key==='custom'&&<><input type="hidden" name="from" value={range.from}/><input type="hidden" name="to" value={range.to}/></>}
+			<div class="search-field"><label for="recovery-search">Search product, customer, phone, city, state or PIN</label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="recovery-search" name="q" value={filters.query} placeholder="Any words, e.g. sugar glass or nabhi" /></div>
+			<div class="field"><label for="recovery-status">Call status</label><select class="input" id="recovery-status" name="status"><option value="active" selected={statusFilter==='active'}>Active queue</option><option value="open" selected={statusFilter==='open'}>Open</option><option value="contacted" selected={statusFilter==='contacted'}>Contacted</option><option value="recovered" selected={statusFilter==='recovered'}>Recovered</option><option value="not_interested" selected={statusFilter==='not_interested'}>Not interested</option><option value="all" selected={statusFilter==='all'}>All statuses</option></select></div>
+			<button class="button button-primary" type="submit">Search leads</button>
+		</form>
+		<div class="range-tabs recovery-tabs" aria-label="Recovery payment queue"><a class="range-tab" href={linkFor('all')} aria-current={filters.method==='all'?'true':undefined}>All · {number(counts.total)}</a><a class="range-tab" href={linkFor('cod')} aria-current={filters.method==='cod'?'true':undefined}>COD · {number(counts.cod)}</a><a class="range-tab" href={linkFor('prepaid')} aria-current={filters.method==='prepaid'?'true':undefined}>Prepaid · {number(counts.prepaid)}</a></div>
+
+		{(['cod','prepaid'] as const).map((method)=>{ const queue=method==='cod'?codLeads:prepaidLeads; if ((filters.method!=='all'&&filters.method!==method)) return null; return <section class="panel section-gap"><header class="panel-head"><div class="panel-title"><h2>{method==='cod'?'COD recovery':'Prepaid recovery'}</h2><p>{method==='cod'?'Checkout captures with COD intent':'Prepaid intent captures and open Cashfree or legacy PayU attempts'}</p></div><span class={`status ${method==='cod'?'status-pending':'status-confirmed'}`}>{number(queue.length)} leads</span></header>{queue.length?<div class="recovery-grid">{queue.map((lead)=> <article class="recovery-card"><div class="recovery-card-head"><div><span class={`status ${lead.method==='cod'?'status-pending':'status-confirmed'}`}>{lead.method==='cod'?'COD lead':'Prepaid lead'}</span><h3>{lead.name||'Name unavailable'}</h3><p>{lead.product} · {lead.variant||'Variant unavailable'}</p></div><strong>{money(lead.amount)}</strong></div><div class="recovery-contact"><a class="call-button" href={`tel:+91${lead.phone}`} aria-label={`Call ${lead.name||lead.phone} at ${lead.phone}`}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92Z"/></svg>+91 {lead.phone}</a><span>{lead.city}{lead.state?`, ${lead.state}`:''}</span></div><dl class="recovery-details"><div><dt>Full address</dt><dd>{addressFor(lead)||'Unavailable'}</dd></div><div><dt>Captured</dt><dd>{dateTime(lead.created_at)}</dd></div><div><dt>Reference</dt><dd>{lead.reference}</dd></div><div><dt>Source</dt><dd>{lead.source==='pending_payment'?`${lead.provider==='cashfree'?'Cashfree':'PayU'} pending payment`:'Checkout address capture'}</dd></div></dl><form class="recovery-update" method="post" action={studioPath('/api/recovery')}><input type="hidden" name="lead_key" value={lead.key}/><input type="hidden" name="method" value={lead.method}/><input type="hidden" name="return_to" value={returnTo}/><div><label for={`status-${lead.key}`}>Call status</label><select class="input" id={`status-${lead.key}`} name="status"><option value="open" selected={lead.status==='open'}>Open</option><option value="contacted" selected={lead.status==='contacted'}>Contacted</option><option value="recovered" selected={lead.status==='recovered'}>Recovered</option><option value="not_interested" selected={lead.status==='not_interested'}>Not interested</option></select></div><div><label for={`note-${lead.key}`}>Caller note</label><input class="input" id={`note-${lead.key}`} name="note" value={lead.update?.note||''} placeholder="Outcome or next follow-up" maxlength="1000"/></div><button class="button" type="submit">Save call update</button></form>{lead.update&&<p class="recovery-updated">Last updated {dateTime(lead.update.updated_at)} by {lead.update.actor_role}</p>}</article>)}</div>:<div class="empty"><h2>No {method==='cod'?'COD':'prepaid'} leads match</h2><p>Change the search, status, payment queue or reporting period.</p></div>}</section>})}
+	</div>
+</AppShell>

@@ -1,0 +1,168 @@
+---
+import '../styles/global.css';
+import { initials, relativeAge } from '../lib/format';
+import { canAccessPath } from '../lib/permissions';
+import { loadCatalog, storefrontImage } from '../lib/catalog';
+import { REPORTING_PERIODS, parseDateRange } from '../lib/data';
+import { studioPath } from '../lib/base';
+
+type Props = {
+	title: string;
+	eyebrow?: string;
+	description?: string;
+	active: string;
+	generatedAt?: string;
+};
+
+const { title, eyebrow = 'Operations studio', description = '', active, generatedAt } = Astro.props;
+const session = Astro.locals.studioSession!;
+const activeRange = parseDateRange(Astro.url.searchParams);
+const activeRangeLabel = activeRange.key === 'custom'
+	? 'Custom dates'
+	: REPORTING_PERIODS.find(({ key }) => key === activeRange.key)?.label ?? 'Last 30 days';
+const preservedParams = [...Astro.url.searchParams.entries()].filter(([key]) => !['range', 'from', 'to', 'page'].includes(key));
+
+const sections = [
+	{ label: 'Operate', items: [
+		{ key: 'overview', href: '/', label: 'Overview', hint: 'Live operating picture', path: 'M4 13h6V4H4v9Zm10 7h6V9h-6v11ZM4 20h6v-3H4v3Zm10-15h6V4h-6v1Z' },
+		{ key: 'orders', href: '/orders', label: 'Orders', hint: 'Search and inspect', path: 'M6 3h12l1 18-7-3-7 3L6 3Zm3 5h6M9 12h6' },
+		{ key: 'fulfillment', href: '/fulfillment', label: 'Fulfillment', hint: 'Nimbus and delivery', path: 'M3 6h12v10H3V6Zm12 4h3l3 3v3h-6v-6ZM7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z' },
+		{ key: 'customers', href: '/customers', label: 'Customers', hint: 'Value and history', path: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm7-3a3 3 0 0 1 0 6m5 7v-2a4 4 0 0 0-3-3.87' },
+		{ key: 'recovery', href: '/recovery', label: 'Recovery calls', hint: 'COD and prepaid leads', path: 'M22 16.92v3a2 2 0 0 1-2.18 2 19.8 19.8 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.62 2.63a2 2 0 0 1-.45 2.11L8 9.73a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.85.29 1.73.5 2.63.62A2 2 0 0 1 22 16.92Z' },
+		{ key: 'outage', href: '/outage', label: 'Outage orders', hint: 'Independent D1 recovery', path: 'M12 2v6m0 8v6M4.93 4.93l4.24 4.24m5.66 5.66 4.24 4.24M2 12h6m8 0h6M4.93 19.07l4.24-4.24m5.66-5.66 4.24-4.24' },
+	] },
+	{ label: 'Understand', items: [
+		{ key: 'products', href: '/products', label: 'Products', hint: 'Catalog performance', path: 'm20 12-8 8-9-9V4h7l10 8ZM7.5 8.5h.01' },
+		{ key: 'analytics', href: '/analytics', label: 'Analytics', hint: 'Revenue and cohorts', path: 'M4 20V10m6 10V4m6 16v-7m5 7H2' },
+		{ key: 'checkout', href: '/checkout', label: 'Checkout', hint: 'Form funnel and abandonment', path: 'M3 5h2l2.2 9.2a2 2 0 0 0 2 1.5h7.7a2 2 0 0 0 2-1.6L20 8H7m3 12h.01M17 20h.01' },
+		{ key: 'acquisition', href: '/acquisition', label: 'Acquisition', hint: 'Sources and campaigns', path: 'M3 11h18M5 11V5h14v6M7 21v-6m5 6v-6m5 6v-6' },
+	] },
+	{ label: 'Govern', items: [
+		{ key: 'system', href: '/system', label: 'System', hint: 'Health and coverage', path: 'M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.12 2.12-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.04 1.56V20h-3v-.08a1.7 1.7 0 0 0-1.04-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.12-2.12.06-.06A1.7 1.7 0 0 0 7 14.7a1.7 1.7 0 0 0-1.56-1.04H5v-3h.44A1.7 1.7 0 0 0 7 9.62a1.7 1.7 0 0 0-.34-1.88L6.6 7.68l2.12-2.12.06.06A1.7 1.7 0 0 0 10.66 6a1.7 1.7 0 0 0 1.04-1.56V4h3v.44A1.7 1.7 0 0 0 15.74 6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.12 2.12-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.56 1.04H21v3h-.04A1.7 1.7 0 0 0 19.4 15Z' },
+	] },
+];
+const visibleSections = sections.map((section) => ({ ...section, items: section.items.filter((item) => canAccessPath(session.role, item.href)) })).filter((section) => section.items.length);
+const visibleItems = visibleSections.flatMap((section) => section.items);
+const preferredMobile = session.role === 'analyst' || session.role === 'viewer' ? ['analytics', 'acquisition', 'products'] : ['overview', 'orders', 'outage', 'recovery', 'fulfillment'];
+const mobile = preferredMobile.map((key) => visibleItems.find((item) => item.key === key)).filter(Boolean) as typeof visibleItems;
+const searchableProducts = canAccessPath(session.role, '/products') ? await loadCatalog(session.role === 'owner') : [];
+---
+<!doctype html>
+<html lang="en" data-studio-base={studioPath('/').replace(/\/$/, '')}>
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex,nofollow,noarchive" />
+		<link rel="icon" href={studioPath('/favicon.svg')} type="image/svg+xml" />
+		<meta name="theme-color" content="#16241c" />
+		<title>{title} · JalVed Admin Studio</title>
+	</head>
+	<body>
+		<a class="skip-link" href="#main-content">Skip to content</a>
+		<div class="studio-shell">
+			<aside class="sidebar" aria-label="Primary navigation">
+				<a class="brand" href={studioPath('/')} aria-label="JalVed Admin Studio home">
+					<span class="brand-mark" aria-hidden="true">JV</span>
+					<span class="brand-copy"><strong>JalVed</strong><span>Admin studio</span></span>
+					<span class="readonly-badge">Audited actions</span>
+				</a>
+				<nav class="side-scroll">
+					{visibleSections.map((section) => (
+						<div class="nav-section">
+							<p class="nav-label">{section.label}</p>
+							{section.items.map((item) => (
+								<a class="nav-link" href={studioPath(item.href)} aria-current={active === item.key ? 'page' : undefined} title={`${item.label} — ${item.hint}`}>
+									<svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={item.path} /></svg>
+									<span>{item.label}</span>
+								</a>
+							))}
+						</div>
+					))}
+				</nav>
+				<div class="side-footer">
+					<div class="identity">
+						<span class="avatar" aria-hidden="true">{initials(session.subject)}</span>
+						<span class="identity-copy"><strong>{session.subject}</strong><span>{session.role} · {session.role === 'owner' ? 'audited store actions' : 'store read only'}</span></span>
+						<form method="post" action={studioPath('/api/logout')}><button class="logout" type="submit" aria-label="Sign out" title="Sign out"><svg width="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg></button></form>
+					</div>
+				</div>
+			</aside>
+
+			<div class="app-main">
+				<header class="topbar">
+					<div class="page-heading"><p class="eyebrow">{eyebrow}</p><h1>{title}</h1></div>
+					<div class="top-actions">
+						<details class="mobile-workspace-menu">
+							<summary class="command-trigger" aria-label="Open all Admin Studio tabs" title="All tabs">
+								<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+							</summary>
+							<div class="mobile-workspace-popover">
+								<div class="mobile-workspace-head"><strong>All Admin Studio tabs</strong><small>Choose any workspace</small></div>
+								<nav class="mobile-workspace-grid" aria-label="All Admin Studio tabs">
+									{visibleSections.flatMap((section) => section.items.map((item) => (
+										<a class="mobile-workspace-link" href={studioPath(item.href)} aria-current={active === item.key ? 'page' : undefined}>
+											<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={item.path} /></svg>
+											<span><strong>{item.label}</strong><small>{section.label}</small></span>
+										</a>
+									)))}
+									{session.role === 'owner' && <a class="mobile-workspace-link" href="/owner/"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3h7v7M21 3l-9 9M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></svg><span><strong>Owner Panel</strong><small>Store settings</small></span></a>}
+								</nav>
+							</div>
+						</details>
+						<button class="command-trigger" id="command-trigger" type="button" aria-label="Search the studio" aria-haspopup="dialog" aria-controls="command-menu">
+							<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+							<span>Search products or workspaces</span><kbd>/</kbd>
+						</button>
+						<details class="date-filter">
+							<summary class="command-trigger date-trigger" aria-label="Choose reporting period"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg><span>{activeRangeLabel}</span></summary>
+							<form class="date-popover" method="get" action={Astro.url.pathname}>
+								{preservedParams.map(([key,value]) => <input type="hidden" name={key} value={value} />)}
+								<label for="global-period">Period</label>
+								<select class="input" id="global-period" name="range">
+									{REPORTING_PERIODS.map(({ key, label }) => <option value={key} selected={activeRange.key===key}>{label}</option>)}
+									<option value="custom" selected={activeRange.key==='custom'}>Custom dates</option>
+								</select>
+								<div class="date-fields" data-date-fields>
+									<div><label for="global-from">From</label><input class="input" id="global-from" name="from" type="date" value={activeRange.from} /></div>
+									<div><label for="global-to">To</label><input class="input" id="global-to" name="to" type="date" value={activeRange.to} /></div>
+								</div>
+								<button class="button button-primary" type="submit">Apply period</button>
+							</form>
+						</details>
+						{generatedAt && <span class="freshness" title={`Rendered ${generatedAt}`}>Snapshot {relativeAge(generatedAt)}</span>}
+						{session.role === 'owner' && <a class="button owner-panel-link" href="/owner/">Owner Panel ↗</a>}
+						<form class="mobile-logout" method="post" action={studioPath('/api/logout')}><button class="command-trigger" type="submit" aria-label="Sign out" title="Sign out"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 17l5-5-5-5M15 12H3M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" /></svg></button></form>
+					</div>
+				</header>
+				<main id="main-content" tabindex="-1"><slot /></main>
+			</div>
+		</div>
+
+		<nav class="mobile-nav" aria-label="Mobile navigation" style={`--mobile-count:${mobile.length}`}>
+			{mobile.map((item) => <a class="mobile-link" href={studioPath(item.href)} aria-current={active === item.key ? 'page' : undefined}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={item.path} /></svg><span>{item.label}</span></a>)}
+		</nav>
+
+		<dialog id="command-menu" aria-labelledby="command-title">
+			<div class="command-box">
+				<div class="command-input-wrap">
+					<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+					<label class="sr-only" for="command-input" id="command-title">Search the studio</label>
+					<input class="command-input" id="command-input" placeholder="Type any product word or workspace…" autocomplete="off" />
+					<kbd>Esc</kbd>
+				</div>
+				<div class="command-results">
+					{visibleSections.map((section) => <div class="command-section"><p class="command-group">{section.label}</p>{section.items.map((item) => <a class="command-item" href={studioPath(item.href)} data-command={`${item.label} ${item.hint}`.toLowerCase()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={item.path} /></svg><span>{item.label}</span><small>{item.hint}</small></a>)}</div>)}
+					{searchableProducts.length > 0 && <div class="command-section"><p class="command-group">Products</p>{searchableProducts.map((product)=><a class="command-item" href={studioPath(`/products/${product.slug}`)} data-command={`${product.title} ${product.slug} ${product.vendor} ${product.tags.join(' ')}`.toLowerCase()}><img class="command-product" src={storefrontImage(product.images[0] || '', 160)} alt="" loading="lazy" referrerpolicy="no-referrer"/><span>{product.title}</span><small>{product.vendor}</small></a>)}</div>}
+					<p class="command-empty">No workspace matches that search.</p>
+				</div>
+			</div>
+		</dialog>
+
+		<div class="navigation-status" id="studio-navigation-status" role="status" aria-live="polite" hidden>
+			<span class="navigation-spinner" aria-hidden="true"></span>
+			<span><strong id="studio-navigation-title">Loading workspace…</strong><small id="studio-navigation-detail">Reading the latest available snapshot.</small></span>
+		</div>
+
+		<script src={studioPath('/scripts/studio.js')} defer></script>
+	</body>
+</html>

@@ -1,0 +1,184 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import LineChart from '../../components/LineChart.astro';
+import { loadCatalog, loadProductEditorState, rewriteDescriptionImages, storefrontImage } from '../../lib/catalog';
+import { getProductInsight, parseDateRange, rangeQuery, type RangeKey } from '../../lib/data';
+import { compactMoney, money, number, percent } from '../../lib/format';
+import { studioPath } from '../../lib/base';
+import { getProductTimezones } from '../../lib/studio-db';
+import { DEFAULT_TIMEZONE_ID, REPORTING_TIMEZONES, timezoneById } from '../../lib/timezones';
+
+const slug = String(Astro.params.slug || '');
+const isOwner = Astro.locals.studioSession?.role === 'owner';
+const product = (await loadCatalog(isOwner, isOwner ? 0 : 30_000)).find((entry) => entry.slug === slug);
+if (!product) Astro.response.status = 404;
+const editorState = isOwner && product ? await loadProductEditorState(slug) : { draft: null, draftUpdatedAt: null, revisions: [] };
+const editorProduct = editorState.draft || (product ? {
+	slug: product.slug,
+	title: product.title,
+	vendor: product.vendor,
+	tags: product.tags,
+	descriptionHtml: product.descriptionHtml,
+	variants: product.variants,
+	pageConfig: product.pageConfig,
+} : null);
+const editorBootstrap = JSON.stringify({ product: editorProduct, images: product?.images || [] }).replace(/</g, '\\u003c');
+const range = parseDateRange(Astro.url.searchParams);
+// Day buckets follow this product's configured reporting timezone (set on the
+// products list); unset products stay on IST.
+let productZone = timezoneById(DEFAULT_TIMEZONE_ID);
+try {
+	const saved = (await getProductTimezones()).get(slug);
+	if (saved) {
+		productZone = REPORTING_TIMEZONES.find((zone) => zone.offsetMinutes === saved.offset_minutes && zone.label === saved.label)
+			?? REPORTING_TIMEZONES.find((zone) => zone.offsetMinutes === saved.offset_minutes)
+			?? productZone;
+	}
+} catch { /* Studio DB unavailable — fall back to IST. */ }
+const data = product ? await getProductInsight(slug, range, productZone.offsetMinutes) : { summary: {}, daily: [], states: [], variants: [], abandoned: {} };
+const summary = data.summary as Record<string, unknown>;
+const abandoned = data.abandoned as Record<string, unknown>;
+const orders = Number(summary.orders || 0);
+const cod = Number(summary.cod_orders || 0);
+const prepaid = Number(summary.prepaid_orders || 0);
+const unclassified = Number(summary.unclassified_orders || 0);
+const known = cod + prepaid;
+const variantOrders = data.variants.reduce((sum, row) => sum + Number(row.orders || 0), 0);
+const ranges: Array<{key:RangeKey;label:string}>=[{key:'7d',label:'7 days'},{key:'30d',label:'30 days'},{key:'90d',label:'90 days'},{key:'all',label:'All time'}];
+---
+<AppShell title={product?.title || 'Product not found'} active="products" eyebrow="Product intelligence" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<a class="back-link" href={studioPath(`/products?${rangeQuery(range)}`)}>← All products</a>
+		{product ? <>
+			<div class="page-intro"><div class="product-hero"><img src={storefrontImage(product.images[0] || '', 160)} alt="" referrerpolicy="no-referrer"/><div><p>{product.vendor} · {product.variants.length} variants</p><div class="inline-list">{product.tags.slice(0,5).map((tag)=><span class="pill">{tag}</span>)}</div></div></div><div class="range-tabs" aria-label="Date range">{ranges.map((item)=><a class="range-tab" href={studioPath(`/products/${slug}?range=${item.key}`)} aria-current={range.key===item.key?'true':undefined}>{item.label}</a>)}</div></div>
+			{isOwner && editorProduct && <section class="panel product-page-editor" data-product-editor>
+				<header class="panel-head product-editor-head">
+					<div class="panel-title"><h2>Product page studio</h2><p>Edit content, commerce, conversion sections, social proof and SEO with a private draft and instant preview.</p></div>
+					<div class="product-editor-status"><span class={`status ${editorState.draft ? 'status-pending' : 'status-delivered'}`}>{editorState.draft ? 'Private draft' : 'Live version'}</span><a class="button" href={`https://jalveda.store/products/${product.slug}/`} target="_blank" rel="noopener">View live ↗</a></div>
+				</header>
+				<div class="product-editor-workspace">
+					<div class="product-editor-controls">
+						<nav class="product-editor-tabs" aria-label="Product editor sections">
+							{[['content','Content'],['commerce','Pricing & variants'],['conversion','Conversion'],['proof','Reviews & FAQ'],['seo','SEO'],['revisions','History']].map(([key,label],index)=><button type="button" data-editor-tab={key} aria-selected={index===0?'true':'false'}>{label}</button>)}
+						</nav>
+
+						<div class="product-editor-pane" data-editor-pane="content">
+							<form class="editor-gallery-manager" data-product-image-form enctype="multipart/form-data">
+								<input type="hidden" name="slug" value={product.slug} />
+								<div class="editor-gallery-head"><div><strong>Product gallery</strong><p>Reorder, remove, or add up to 8 images. The first image is the main product photo.</p></div><button class="button" type="button" data-product-image-add>+ Add images</button></div>
+								<input id="replacement-product-images" name="images" type="file" accept="image/*,.heic,.heif" multiple hidden data-product-image-input />
+								<div class="editor-gallery-list" data-product-image-list aria-live="polite">
+									{product.images.map((image,index)=><article class="editor-gallery-card" data-gallery-item data-existing-index={index}>
+										<div class="editor-gallery-image"><img src={storefrontImage(image, 480)} alt={`${product.title} image ${index+1}`} loading="lazy" referrerpolicy="no-referrer"/><span data-gallery-position>{index+1}</span></div>
+										<div class="editor-gallery-buttons"><button type="button" data-gallery-left aria-label="Move image left">←</button><button type="button" data-gallery-right aria-label="Move image right">→</button><button type="button" data-gallery-remove aria-label="Remove image">Remove</button></div>
+									</article>)}
+								</div>
+								<div class="editor-gallery-save"><span data-product-image-summary>Images are automatically resized and converted to lightweight WebP.</span><button class="button button-primary" type="submit" data-product-image-submit disabled>Save gallery live</button></div>
+								<p class="ops-out" data-product-image-output role="status"></p>
+							</form>
+							<div class="product-form-grid">
+								<div class="field product-field-wide"><label for="editor-title">Product title</label><input class="input" id="editor-title" data-editor-field="title" value={editorProduct.title} maxlength="160" required /></div>
+								<div class="field product-field-wide"><label for="editor-subtitle">Hero subtitle</label><textarea class="input editor-short-text" id="editor-subtitle" data-page-field="subtitle" maxlength="300" placeholder="The short line immediately below the product title">{editorProduct.pageConfig.subtitle}</textarea><small>This is not a second description; it is the short line shown beside the price.</small></div>
+								<div class="field"><label for="editor-vendor">Vendor</label><input class="input" id="editor-vendor" data-editor-field="vendor" value={editorProduct.vendor} maxlength="120" /></div>
+								<div class="field"><label for="editor-tags">Tags</label><input class="input" id="editor-tags" data-editor-field="tags" value={editorProduct.tags.join(', ')} maxlength="1000" /><small>Comma separated.</small></div>
+								<div class="field product-field-wide"><label for="editor-promo">Offer badge</label><input class="input" id="editor-promo" data-page-field="promoBadge" value={editorProduct.pageConfig.promoBadge} maxlength="80" /></div>
+							</div>
+							<div class="field editor-description-field">
+								<label id="editor-description-label">Product description — one visual canvas</label>
+								<div class="rich-toolbar" aria-label="Description formatting">
+									<button type="button" data-editor-command="formatBlock" data-editor-command-value="p">Normal text</button><button type="button" data-editor-command="formatBlock" data-editor-command-value="h2">Heading</button><button type="button" data-editor-command="bold">Bold</button><button type="button" data-editor-command="insertUnorderedList">Bullets</button><button type="button" data-description-add-images>Add images</button><button type="button" data-description-remove-image hidden>Remove selected image</button>
+								</div>
+								<input type="file" accept="image/*,.heic,.heif" multiple hidden data-description-image-input />
+								<div class="visual-description-editor" id="editor-description" data-description-canvas contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="editor-description-label" spellcheck="true" data-placeholder="Write here, paste an image, or tap Add images…" set:html={editorProduct ? rewriteDescriptionImages(editorProduct.descriptionHtml) : ''}></div>
+								<div class="description-editor-foot"><small>Type and format text normally. Paste screenshots/photos directly or upload them—no links or HTML required.</small><span data-description-upload-status></span></div>
+							</div>
+						</div>
+
+						<div class="product-editor-pane" data-editor-pane="commerce" hidden>
+							<div class="editor-callout"><strong>Protected commerce editing</strong><span>Variant IDs stay stable so Meta tracking, orders and Nimbus mapping continue to match.</span></div>
+							<div class="variant-editor">
+								<div class="variant-editor-head"><div><strong>Variants</strong><p>Edit COD price, MRP, prepaid saving, weight, SKU and availability.</p></div><button class="button" type="button" data-add-editor-variant>+ Add variant</button></div>
+								<div data-editor-variants>
+									{editorProduct.variants.map((variant)=><div class="editor-variant-row" data-editor-variant data-variant-id={variant.id}>
+										<div class="field"><label>Variant name</label><input class="input" data-variant-field="title" value={variant.title} maxlength="80" /></div>
+										<div class="field"><label>COD price ₹</label><input class="input" type="number" data-variant-field="price" value={variant.price} min="1" step="0.01" /></div>
+										<div class="field"><label>MRP ₹</label><input class="input" type="number" data-variant-field="mrp" value={variant.mrp ?? ''} min="1" step="0.01" /></div>
+										<div class="field"><label>Prepaid saving ₹</label><input class="input" type="number" data-variant-field="prepaidDiscount" value={variant.prepaidDiscount ?? 100} min="0" step="0.01" /></div>
+										<div class="field"><label>Weight (g)</label><input class="input" type="number" data-variant-field="grams" value={variant.grams} min="0" step="1" /></div>
+										<div class="field"><label>SKU</label><input class="input" data-variant-field="sku" value={variant.sku} maxlength="80" /></div>
+										<label class="product-check"><input type="checkbox" data-variant-field="available" checked={variant.available} /> Available</label>
+										<button class="variant-remove" type="button" data-remove-editor-variant aria-label="Remove variant">×</button>
+									</div>)}
+								</div>
+							</div>
+						</div>
+
+						<div class="product-editor-pane" data-editor-pane="conversion" hidden>
+							<div class="product-form-grid">
+								<div class="field"><label>Variant selector label</label><input class="input" data-page-field="variantLabel" value={editorProduct.pageConfig.variantLabel} maxlength="80" /></div>
+								<div class="field"><label>COD button label</label><input class="input" data-page-field="codButtonLabel" value={editorProduct.pageConfig.codButtonLabel} maxlength="100" /></div>
+								<div class="field product-field-wide"><label>Prepaid button label</label><input class="input" data-page-field="prepaidButtonLabel" value={editorProduct.pageConfig.prepaidButtonLabel} maxlength="120" /><small>Use <code>{'{saving}'}</code> where the saving amount should appear.</small></div>
+							</div>
+							<h3 class="editor-subheading">Section visibility</h3>
+							<div class="editor-toggle-grid">
+								{[['showDescription','Description'],['showDeliveryTimeline','Delivery timeline'],['showTrustBadges','Trust badges'],['showReviews','Customer reviews'],['showFaq','FAQ'],['showReadyToOrder','Final order block'],['showRelatedProducts','Related products']].map(([key,label])=><label class="check-row"><input type="checkbox" data-page-toggle={key} checked={Boolean(editorProduct.pageConfig[key as keyof typeof editorProduct.pageConfig])}/><span><strong>{label}</strong><small>Show this section on the live product page.</small></span></label>)}
+							</div>
+							<h3 class="editor-subheading">Delivery timeline</h3>
+							<div class="editor-repeat-grid">{editorProduct.pageConfig.deliverySteps.map((step,index)=><div class="repeat-card"><div class="field"><label>Step {index+1}</label><input class="input" data-delivery-label={index} value={step.label}/></div><div class="field"><label>Days after order</label><input class="input" type="number" min="0" max="30" data-delivery-offset={index} value={step.offsetDays}/></div></div>)}</div>
+							<h3 class="editor-subheading">Five trust badges</h3>
+							<div class="editor-repeat-grid">{editorProduct.pageConfig.trustBadges.map((badge,index)=><div class="repeat-card"><span class="repeat-number">{index+1}</span><div class="field"><label>Top line</label><input class="input" data-trust-label={index} value={badge.label} maxlength="24" /></div><div class="field"><label>Bottom line</label><input class="input" data-trust-detail={index} value={badge.detail} maxlength="24" /></div></div>)}</div>
+						</div>
+
+						<div class="product-editor-pane" data-editor-pane="proof" hidden>
+							<div class="field"><label>Reviews heading</label><input class="input" data-page-field="reviewsHeading" value={editorProduct.pageConfig.reviewsHeading} maxlength="100" /></div>
+							<div class="repeat-editor-head"><h3>Product-specific reviews</h3><button class="button" type="button" data-add-review>+ Add review</button></div>
+							<p class="field-hint">Leave empty to keep the existing automatic product-family reviews.</p>
+							<div class="editor-list" data-review-list>{editorProduct.pageConfig.reviews.map((review)=><div class="editor-list-row" data-review-row><div class="field"><label>Name</label><input class="input" data-review-name value={review.name}/></div><div class="field editor-list-text"><label>Review</label><textarea class="input editor-short-text" data-review-text>{review.text}</textarea></div><div class="field"><label>Stars</label><select class="input" data-review-rating>{[5,4,3,2,1].map((rating)=><option value={rating} selected={rating===review.rating}>{rating}</option>)}</select></div><button class="variant-remove" type="button" data-remove-list-row>×</button></div>)}</div>
+							<div class="field editor-heading-field"><label>FAQ heading</label><input class="input" data-page-field="faqHeading" value={editorProduct.pageConfig.faqHeading} maxlength="100" /></div>
+							<div class="repeat-editor-head"><h3>Frequently asked questions</h3><button class="button" type="button" data-add-faq>+ Add question</button></div>
+							<div class="editor-list" data-faq-list>{editorProduct.pageConfig.faqs.map((faq)=><div class="editor-list-row" data-faq-row><div class="field"><label>Question</label><input class="input" data-faq-question value={faq.question}/></div><div class="field editor-list-text"><label>Answer</label><textarea class="input editor-short-text" data-faq-answer>{faq.answer}</textarea></div><button class="variant-remove" type="button" data-remove-list-row>×</button></div>)}</div>
+						</div>
+
+						<div class="product-editor-pane" data-editor-pane="seo" hidden>
+							<div class="field"><label>Search title</label><input class="input" data-page-field="seoTitle" value={editorProduct.pageConfig.seoTitle} maxlength="160" /><small><span data-seo-title-count>{editorProduct.pageConfig.seoTitle.length}</span>/160 characters</small></div>
+							<div class="field"><label>Search description</label><textarea class="input editor-short-text" data-page-field="seoDescription" maxlength="320">{editorProduct.pageConfig.seoDescription}</textarea><small><span data-seo-description-count>{editorProduct.pageConfig.seoDescription.length}</span>/320 characters</small></div>
+							<div class="seo-preview"><span>jalveda.store › products › {product.slug}</span><strong data-preview-seo-title>{editorProduct.pageConfig.seoTitle || product.title}</strong><p data-preview-seo-description>{editorProduct.pageConfig.seoDescription || 'Search engines will use the product-page fallback description.'}</p></div>
+							<div class="field editor-heading-field"><label>Final order block heading</label><input class="input" data-page-field="readyHeading" value={editorProduct.pageConfig.readyHeading} maxlength="100" /></div>
+							<div class="editor-callout"><strong>URL is intentionally locked</strong><span><code>/products/{product.slug}/</code> stays unchanged so ads, Meta attribution, order history and shared links never break.</span></div>
+						</div>
+
+						<div class="product-editor-pane" data-editor-pane="revisions" hidden>
+							<div class="editor-callout"><strong>Automatic revision history</strong><span>Every publish stores the previous live version. Images and the product URL are not rolled back.</span></div>
+							{editorState.revisions.length ? <div class="revision-list">{editorState.revisions.map((revision)=><article><div><strong>{revision.title}</strong><span>{revision.reason === 'rollback' ? 'Before rollback' : 'Before publish'} · {new Date(`${revision.createdAt}Z`).toLocaleString('en-IN')}</span></div><button class="button" type="button" data-rollback-revision={revision.id}>Restore</button></article>)}</div> : <div class="empty compact-empty"><h2>No revisions yet</h2><p>The first revision appears after you publish an edited page.</p></div>}
+						</div>
+
+						<footer class="product-editor-actions">
+							<div><span data-editor-save-state>{editorState.draft ? `Draft saved ${editorState.draftUpdatedAt ? new Date(`${editorState.draftUpdatedAt}Z`).toLocaleString('en-IN') : ''}` : 'No unpublished changes'}</span><p data-editor-output role="status"></p></div>
+							<div><button class="button" type="button" data-save-draft>Save private draft</button>{editorState.draft && <button class="button" type="button" data-discard-draft>Discard draft</button>}<button class="button button-primary" type="button" data-publish-editor>Publish changes</button></div>
+						</footer>
+					</div>
+
+					<aside class="product-live-preview" aria-label="Instant product page preview">
+						<div class="preview-device-head"><span>Instant mobile preview</span><i></i></div>
+						<div class="preview-phone">
+							<img data-preview-image src={storefrontImage(product.images[0] || '', 480)} alt="" referrerpolicy="no-referrer"/>
+							<span class="preview-promo" data-preview-promo>{editorProduct.pageConfig.promoBadge}</span>
+							<h3 data-preview-title>{editorProduct.title}</h3><p data-preview-subtitle>{editorProduct.pageConfig.subtitle}</p>
+							<div class="preview-price"><strong data-preview-price>₹{editorProduct.variants[0]?.price}</strong>{editorProduct.variants[0]?.mrp && <del data-preview-mrp>₹{editorProduct.variants[0].mrp}</del>}</div>
+							<div class="preview-variants" data-preview-variants></div>
+							<button type="button" class="preview-cod" data-preview-cod>{editorProduct.pageConfig.codButtonLabel}</button><button type="button" class="preview-prepaid" data-preview-prepaid>{editorProduct.pageConfig.prepaidButtonLabel.replace('{saving}', String(editorProduct.variants[0]?.prepaidDiscount ?? 100))}</button>
+							<div class="preview-description" data-preview-description></div>
+						</div>
+					</aside>
+				</div>
+				<script type="application/json" data-product-editor-bootstrap set:html={editorBootstrap}></script>
+			</section>}
+			<section class="metric-grid metric-grid-eight"><article class="metric featured"><div class="metric-label"><span>Gross sales</span></div><p class="metric-value">{money(Number(summary.sales||0))}</p><p class="metric-note">{number(orders)} primary-product orders</p></article><article class="metric"><div class="metric-label"><span>Average order value</span></div><p class="metric-value">{orders?money(Number(summary.aov||0)):'—'}</p><p class="metric-note">Sales ÷ accepted orders</p></article><article class="metric"><div class="metric-label"><span>COD mix</span></div><p class="metric-value">{known?percent(cod/known*100):'—'}</p><p class="metric-note">{number(cod)} orders · {compactMoney(Number(summary.cod_sales||0))}</p></article><article class="metric"><div class="metric-label"><span>Prepaid mix</span></div><p class="metric-value">{known?percent(prepaid/known*100):'—'}</p><p class="metric-note">{number(prepaid)} orders · {compactMoney(Number(summary.prepaid_sales||0))}</p></article><article class="metric"><div class="metric-label"><span>COD delivered</span></div><p class="metric-value">{cod?percent(Number(summary.cod_delivered||0)/cod*100):'—'}</p><p class="metric-note">Recorded fulfillment status</p></article><article class="metric"><div class="metric-label"><span>Prepaid delivered</span></div><p class="metric-value">{prepaid?percent(Number(summary.prepaid_delivered||0)/prepaid*100):'—'}</p><p class="metric-note">Recorded fulfillment status</p></article><article class="metric"><div class="metric-label"><span>Customers</span></div><p class="metric-value">{number(Number(summary.customers||0))}</p><p class="metric-note">Distinct accepted-order phones</p></article></section>
+			{unclassified>0&&<div class="notice section-gap"><div><strong>{number(unclassified)} accepted orders have an unclassified payment method</strong><p>They are excluded from COD/prepaid percentages and remain included in total orders and sales.</p></div></div>}
+			<div class="split-grid section-gap"><section class="panel"><div class="panel-body"><LineChart rows={data.daily as Array<Record<string,unknown>>} series={[{key:'cod',label:'COD orders',color:'#ad6e16'},{key:'prepaid',label:'Prepaid orders',color:'#245b3f'}]} title="Product payment trend" description={`Accepted orders where this slug is the primary product · days in ${productZone.label}`} /></div></section><section class="panel"><header class="panel-head"><div class="panel-title"><h2>Payment outcome</h2><p>Known methods only</p></div></header><div class="panel-body"><div class="payment-comparison"><article><span class="payment-dot cod"></span><p>COD</p><strong>{number(cod)}</strong><small>{money(Number(summary.cod_sales||0))}</small><small>{cod?percent(Number(summary.cod_delivered||0)/cod*100):'—'} delivered</small></article><article><span class="payment-dot prepaid"></span><p>Prepaid</p><strong>{number(prepaid)}</strong><small>{money(Number(summary.prepaid_sales||0))}</small><small>{prepaid?percent(Number(summary.prepaid_delivered||0)/prepaid*100):'—'} delivered</small></article></div></div></section></div>
+			<div class="split-grid section-gap"><section class="panel"><header class="panel-head"><div class="panel-title"><h2>Regional payment mix</h2><p>Accepted orders by shipping state</p></div></header>{data.states.length?<div class="table-scroll"><table class="ledger"><thead><tr><th>State</th><th class="numeric">Orders</th><th class="numeric">COD</th><th class="numeric">Prepaid</th><th class="numeric">Sales</th></tr></thead><tbody>{data.states.map((row)=><tr><td><span class="cell-main">{String(row.state)}</span></td><td class="numeric">{number(Number(row.orders))}</td><td class="numeric">{percent(Number(row.orders)?Number(row.cod)/Number(row.orders)*100:0)}</td><td class="numeric">{percent(Number(row.orders)?Number(row.prepaid)/Number(row.orders)*100:0)}</td><td class="numeric"><strong>{money(Number(row.sales))}</strong></td></tr>)}</tbody></table></div>:<div class="empty"><h2>No regional evidence</h2><p>No accepted orders for this product in the selected range.</p></div>}</section><section class="panel"><header class="panel-head"><div class="panel-title"><h2>Variant split</h2><p>Share of accepted orders by first line-item variant</p></div></header>{data.variants.length?<div class="table-scroll"><table class="ledger"><thead><tr><th>Variant</th><th class="numeric">Order split</th><th class="numeric">Orders</th><th class="numeric">Units</th><th class="numeric">AOV</th><th class="numeric">Sales</th></tr></thead><tbody>{data.variants.map((row)=>{const rowOrders=Number(row.orders||0);const rowSales=Number(row.sales||0);return <tr><td><span class="cell-main">{String(row.variant)}</span></td><td class="numeric"><strong>{variantOrders?percent(rowOrders/variantOrders*100):'—'}</strong></td><td class="numeric">{number(rowOrders)}</td><td class="numeric">{number(Number(row.units))}</td><td class="numeric">{rowOrders?money(rowSales/rowOrders):'—'}</td><td class="numeric"><strong>{money(rowSales)}</strong></td></tr>})}</tbody></table></div>:<div class="empty"><h2>No variant evidence</h2><p>No accepted orders for this product in the selected range.</p></div>}</section></div>
+			<section class="panel section-gap"><header class="panel-head"><div class="panel-title"><h2>Checkout follow-up signal</h2><p>Product interest before an accepted order; unique-phone records</p></div></header><div class="signal-strip"><div class="signal"><span>Captured</span><strong>{number(Number(abandoned.checkouts||0))}</strong></div><div class="signal"><span>Open · {compactMoney(Number(abandoned.open_value||0))}</span><strong>{number(Number(abandoned.open||0))}</strong></div><div class="signal"><span>Recovered</span><strong>{number(Number(abandoned.recovered||0))}</strong></div></div><div class="notice payment-gap"><div><strong>Caller queues use observed payment evidence</strong><p>Open Cashfree and legacy PayU attempts appear as prepaid; captures without an open online attempt appear in the COD/no-online queue. Product sessions remain unavailable because sessions do not store a product path.</p><a class="panel-action" href={studioPath(`/recovery?${rangeQuery(range)}&q=${encodeURIComponent(slug)}`)}>Open matching recovery leads →</a></div></div></section>
+		</> : <div class="empty"><h2>Product not found</h2><p>This slug is not present in the source-controlled catalog.</p></div>}
+	</div>
+	{isOwner && product && <script src={studioPath('/scripts/product-detail.js')} is:inline></script>}
+</AppShell>

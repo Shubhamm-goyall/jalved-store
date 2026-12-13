@@ -1,0 +1,30 @@
+---
+import { areaPath, chartPoints, linePath } from '../lib/chart';
+import { shortDate } from '../lib/format';
+
+type Series = { key: string; label: string; color: string };
+type Props = { rows: Array<Record<string, unknown>>; series: Series[]; title: string; description: string; height?: number };
+const { rows, series, title, description, height = 240 } = Astro.props;
+const width = 720;
+const labels = rows.map((row) => String(row.day || row.label || ''));
+const values = series.map((item) => rows.map((row) => Number(row[item.key] || 0)));
+const allValues = values.flat();
+const max = Math.max(1, ...allValues);
+const yTicks = [1, .75, .5, .25, 0];
+const id = `chart-${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+---
+<figure class="line-chart" aria-labelledby={`${id}-title`} aria-describedby={`${id}-desc`}>
+	<figcaption class="chart-legend"><div><strong id={`${id}-title`}>{title}</strong><span id={`${id}-desc`}>{description}</span></div><div class="legend-items">{series.map((item)=><span><i style={`--legend:${item.color}`}></i>{item.label}</span>)}</div></figcaption>
+	{rows.length ? <div class="line-chart-frame">
+		<svg viewBox={`0 0 ${width} ${height}`} role="img" aria-hidden="true" preserveAspectRatio="none">
+			{yTicks.map((tick)=><line x1="22" x2={width-22} y1={22+tick*(height-44)} y2={22+tick*(height-44)} class="chart-gridline" />)}
+			{values.map((items,index)=><>
+				{index === 0 && <path d={areaPath(items,width,height,22,max)} fill={series[index].color} class="chart-area" />}
+				<path d={linePath(items,width,height,22,max)} fill="none" stroke={series[index].color} class="chart-line" />
+				{chartPoints(items,width,height,22,max).map((point,rowIndex)=><circle cx={point.x} cy={point.y} r="3" fill={series[index].color}><title>{labels[rowIndex]} · {series[index].label}: {values[index][rowIndex]}</title></circle>)}
+			</>)}
+		</svg>
+		<div class="line-chart-labels"><span>{labels[0] ? shortDate(labels[0]) : ''}</span>{labels.length > 2 && <span>{shortDate(labels[Math.floor((labels.length-1)/2)])}</span>}<span>{labels.at(-1) ? shortDate(labels.at(-1)!) : ''}</span></div>
+	</div> : <div class="empty"><h2>No evidence in this range</h2><p>Select a wider date range as data accumulates.</p></div>}
+	<div class="sr-only"><table><caption>{title} data</caption><thead><tr><th>Date</th>{series.map((item)=><th>{item.label}</th>)}</tr></thead><tbody>{rows.map((row)=><tr><th>{String(row.day || row.label)}</th>{series.map((item)=><td>{Number(row[item.key] || 0)}</td>)}</tr>)}</tbody></table></div>
+</figure>

@@ -1,0 +1,23 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import { getCustomers, parseDateRange, rangeQuery } from '../../lib/data';
+import { dateTime, money, number, percent } from '../../lib/format';
+import { studioPath } from '../../lib/base';
+
+const query = (Astro.url.searchParams.get('q') || '').trim().slice(0, 100);
+const requestedPage = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') || '1', 10) || 1);
+const range = parseDateRange(Astro.url.searchParams);
+const result = await getCustomers(query, requestedPage, range);
+const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+const page = Math.min(result.page, pages);
+const hrefFor = (page: number) => studioPath(`/customers?${rangeQuery(range)}${query?`&q=${encodeURIComponent(query)}`:''}&page=${page}`);
+const rows = result.rows as Array<Record<string, unknown>>;
+const segment = (row: Record<string, unknown>) => Number(row.order_count) > 1 ? 'Returning' : Number(row.lifetime_value) >= 3000 ? 'High value' : 'New';
+---
+<AppShell title="Customers" active="customers" eyebrow="Operate" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<div class="page-intro"><p>Customer value, recency, delivery outcomes, and complete order history derived from accepted production orders.</p></div>
+		<form class="filters" style="grid-template-columns:minmax(240px,1fr) auto" method="get" action={studioPath('/customers')}><div class="field search-field"><label for="q">Search customers</label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="q" name="q" value={query} placeholder="Name, phone, city or state" /></div><div class="field"><label>&nbsp;</label><button class="button button-primary" type="submit">Search</button></div></form>
+		<section class="panel"><div class="table-meta"><span><strong>{number(result.total)}</strong> customer profiles</span>{query && <a class="panel-action" href={studioPath('/customers')}>Clear search</a>}</div>{rows.length ? <div class="table-scroll"><table class="ledger"><thead><tr><th>Customer</th><th>Segment</th><th>Location</th><th>Last order</th><th class="numeric">Orders</th><th class="numeric">Delivery rate</th><th class="numeric">Lifetime value</th></tr></thead><tbody>{rows.map((customer) => { const delivered = Number(customer.delivered_orders || 0); const orders = Number(customer.order_count || 0); return <tr><td><a class="cell-main" href={studioPath(`/customers/${customer.id}`)}>{String(customer.name)}</a><span class="cell-sub">{String(customer.phone)} · since {dateTime(String(customer.created_at))}</span></td><td><span class={`status ${segment(customer) === 'Returning' ? 'status-delivered' : ''}`}>{segment(customer)}</span></td><td><span class="cell-main">{String(customer.city)}</span><span class="cell-sub">{String(customer.state)} · {String(customer.pincode)}</span></td><td>{dateTime(customer.last_order_at ? String(customer.last_order_at) : '')}</td><td class="numeric"><span class="cell-main">{number(orders)}</span></td><td class="numeric"><span class="cell-main">{orders ? percent(delivered / orders * 100) : '—'}</span></td><td class="numeric"><span class="cell-main">{money(Number(customer.lifetime_value))}</span></td></tr>})}</tbody></table></div> : <div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8"/></svg></div><h2>No customer matches</h2><p>Try a different name, phone, city, or state.</p></div>}<nav class="pagination" aria-label="Customer pagination"><p>Page {page} of {pages}</p><div class="pagination-nav"><a class="page-button" href={hrefFor(page - 1)} aria-disabled={page <= 1 ? 'true' : undefined}>←</a><span class="page-button">{page}</span><a class="page-button" href={hrefFor(page + 1)} aria-disabled={page >= pages ? 'true' : undefined}>→</a></div></nav></section>
+	</div>
+</AppShell>

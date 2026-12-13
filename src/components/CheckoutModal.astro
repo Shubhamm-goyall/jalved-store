@@ -1,0 +1,1204 @@
+---
+import productsData from '../data/products.json';
+import type { Product } from '../lib/format';
+import { optimizedImageSrc } from '../lib/images';
+import { ONLINE_PAYMENTS_ENABLED } from '../lib/payment-availability';
+import { BLOCKED_DESTINATION_MESSAGE, BLOCKED_PIN_PREFIXES, BLOCKED_STATE_PATTERN } from '../lib/serviceability';
+
+export interface Props {
+	products?: Product[];
+	campaign?: 'camera';
+	prepaidDiscount?: number;
+	exitOfferDiscount?: number;
+}
+
+// Small embedded map: slug -> { title, image, variants[{id,title,price}] }.
+// Kept intentionally lean (no descriptions) since this ships to every page.
+const {
+	products = productsData as Product[],
+	campaign,
+	prepaidDiscount = 100,
+	exitOfferDiscount = 0,
+} = Astro.props;
+const isCameraCampaign = campaign === 'camera';
+const productMap: Record<
+	string,
+	{ title: string; image: string; variants: { id: number; title: string; price: number; prepaidDiscount: number }[] }
+> = {};
+for (const p of products) {
+	productMap[p.slug] = {
+		title: p.title,
+		image: optimizedImageSrc(p.images[0] ?? '', 480),
+		variants: p.variants.map((v) => ({
+			id: v.id,
+			title: v.title,
+			price: v.price,
+			prepaidDiscount: Number.isFinite(v.prepaidDiscount) ? Number(v.prepaidDiscount) : prepaidDiscount,
+		})),
+	};
+}
+
+---
+
+<div id="jv-checkout-overlay" class="hidden" aria-hidden="true" data-campaign={campaign || 'default'}>
+	<!-- Keep the iOS backdrop empty. Safari 26 composites a full-screen fixed
+	     backdrop reliably only when the backdrop is separate from modal content. -->
+	<div id="jv-checkout-backdrop" class="fixed inset-0 z-50 bg-black/50" aria-hidden="true"></div>
+	<div id="jv-checkout-sheet" role="dialog" aria-modal="true" aria-labelledby="jv-checkout-heading" class="fixed inset-x-3 bottom-[2px] z-[51] mx-auto flex max-h-[calc(100dvh-0.75rem)] w-auto max-w-md flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl [backface-visibility:hidden] [isolation:isolate] [transform:translateZ(0)]">
+		<div id="jv-checkout-scroll" class="relative z-[1] overflow-y-auto overscroll-contain bg-white px-4 pb-8 [scroll-padding-block:5rem] [scrollbar-gutter:stable] [-webkit-overflow-scrolling:touch] [touch-action:pan-y]">
+			<!-- Header (scrolls with the form) -->
+			<div class="flex items-start justify-between pb-3 pt-4">
+				{isCameraCampaign ? (
+					<div>
+						<p class="camera-checkout-kicker">Delivery details</p>
+						<h2 id="jv-checkout-heading" class="text-2xl font-bold text-[#17231d]">Complete your order</h2>
+						<p class="camera-checkout-subtitle">4-piece camera lens protector set · Free delivery</p>
+					</div>
+				) : <h2 id="jv-checkout-heading" class="text-lg font-bold text-[#111]">Enter delivery details</h2>}
+				<button
+					type="button"
+					id="jv-checkout-close"
+					aria-label="Close checkout"
+					class="flex h-8 w-8 items-center justify-center rounded-full text-[#111] active:bg-black/5"
+				>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+						<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+					</svg>
+				</button>
+			</div>
+			<div class="-mx-4 border-t border-black/10"></div>
+
+			<!-- Product + charged-price preview -->
+			<div id="jv-checkout-product-preview" class="mt-4 rounded-2xl border border-[#dfe8d9] bg-[linear-gradient(135deg,#fbfff7_0%,#f3f8ed_100%)] p-3 shadow-sm">
+				<div class="flex items-center gap-3">
+				<div class="relative flex-none">
+					<img
+						id="jv-checkout-thumb"
+						src=""
+						alt=""
+						width="56"
+						height="56"
+						class="h-16 w-16 rounded-xl border border-black/10 bg-white object-cover shadow-sm"
+					/>
+					<span
+						id="jv-checkout-qty-badge"
+						class="absolute -bottom-1 -right-1 flex h-5 min-w-[20px] items-center justify-center rounded-full bg-[#111] px-1 text-[10px] font-bold text-white"
+						>1</span
+					>
+				</div>
+				<div class="min-w-0 flex-1 self-stretch py-0.5">
+					<p id="jv-checkout-title" class="line-clamp-2 text-sm font-extrabold leading-snug text-[#111]">&nbsp;</p>
+					<p id="jv-checkout-variant" class="mt-1 inline-flex rounded-full bg-white px-2 py-0.5 text-[11px] font-bold text-[#52614f] shadow-sm">&nbsp;</p>
+				</div>
+				<div class="flex-none text-right">
+					<span id="jv-checkout-price-label" class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#52614f]">Order total</span>
+					<p id="jv-checkout-price" class="mt-0.5 text-2xl font-black leading-none text-[#172117]">₹0</p>
+					<span id="jv-checkout-save-badge" class="mt-1.5 hidden rounded-full bg-[#28734a] px-2 py-1 text-[10px] font-extrabold text-white">₹100 saved</span>
+				</div>
+				</div>
+			</div>
+
+			<!-- Compact order summary -->
+			<div id="jv-checkout-summary" class="mt-3 rounded-xl border border-black/10 bg-white p-3 shadow-sm">
+				<div id="jv-checkout-subtotal-row" class="flex items-center justify-between text-sm text-gray-600">
+					<span>Product total</span>
+					<span id="jv-checkout-subtotal">₹0</span>
+				</div>
+				<div class="mt-1.5 flex items-center justify-between text-sm text-gray-600">
+					<span>Delivery</span>
+					<span class="font-extrabold text-[#28734a]">FREE</span>
+				</div>
+				<div class="mt-2 flex items-center justify-between border-t border-dashed border-black/15 pt-2 text-sm font-black text-[#111]">
+					<span id="jv-checkout-total-label">Total</span>
+					<span id="jv-checkout-total" class="text-base">₹0</span>
+				</div>
+			</div>
+
+			<!-- Form -->
+			<form id="jv-checkout-form" class="mt-4 flex flex-col gap-3" novalidate>
+				<!-- Name -->
+				<div id="jv-field-name">
+					<label for="jv-f-name" class="mb-1 block text-sm font-bold text-[#111]"
+						>Full Name<span class="text-[#C52C2C]">*</span></label
+					>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<circle cx="12" cy="8" r="3.5" stroke="currentColor" stroke-width="2" />
+								<path d="M5 20c1.5-4 5-5.5 7-5.5s5.5 1.5 7 5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+							</svg>
+						</span>
+						<input
+							id="jv-f-name"
+							name="name"
+							type="text"
+							autocomplete="name"
+							placeholder="First and Last name"
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						/>
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Please enter your name.</p>
+				</div>
+
+				<!-- Mobile -->
+				<div id="jv-field-phone">
+					<label for="jv-f-phone" class="mb-1 block text-sm font-bold text-[#111]"
+						>Mobile Number<span class="text-[#C52C2C]">*</span></label
+					>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path
+									d="M6.5 3h3l1.5 4-2 1.5a12 12 0 0 0 6.5 6.5L17 13l4 1.5v3a2 2 0 0 1-2 2C11.5 19.5 4.5 12.5 4.5 5a2 2 0 0 1 2-2Z"
+									stroke="currentColor"
+									stroke-width="1.6"
+									stroke-linejoin="round"
+								/>
+							</svg>
+						</span>
+						<input
+							id="jv-f-phone"
+							name="phone"
+							type="tel"
+							inputmode="numeric"
+							maxlength="10"
+							autocomplete="tel"
+							placeholder="Mobile Number"
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						/>
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Enter a valid 10-digit mobile number.</p>
+				</div>
+
+				{isCameraCampaign && <div id="jv-field-email">
+					<label for="jv-f-email" class="mb-1 block text-sm font-bold text-[#111]">Email (optional)</label>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<input id="jv-f-email" name="email" type="email" autocomplete="email" placeholder="Email (optional)" class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none" />
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Enter a valid email address.</p>
+				</div>}
+
+				<!-- Address -->
+				<div id="jv-field-address">
+					<label for="jv-f-address" class="mb-1 block text-sm font-bold text-[#111]"
+						>Complete Full Address<span class="text-[#C52C2C]">*</span></label
+					>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path
+									d="M12 21s-6.5-5.7-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.3-6.5 11-6.5 11Z"
+									stroke="currentColor"
+									stroke-width="1.6"
+									stroke-linejoin="round"
+								/>
+								<circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+						</span>
+						<textarea
+							id="jv-f-address"
+							name="address"
+							autocomplete="street-address"
+							placeholder={isCameraCampaign ? 'Complete delivery address' : 'House No. / Building Name / Street'}
+							rows={isCameraCampaign ? 3 : 1}
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						></textarea>
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Please enter your address.</p>
+				</div>
+
+				<!-- Landmark -->
+				<div id="jv-field-landmark">
+					<label for="jv-f-landmark" class="mb-1 block text-sm font-bold text-[#111]">Landmark (Famous Spot Nearby)</label>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path
+									d="M12 21s-6.5-5.7-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.3-6.5 11-6.5 11Z"
+									stroke="currentColor"
+									stroke-width="1.6"
+									stroke-linejoin="round"
+								/>
+								<circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+						</span>
+						<input
+							id="jv-f-landmark"
+							name="landmark"
+							type="text"
+							placeholder="Nearby School, Hospital, Shop …"
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						/>
+					</div>
+				</div>
+
+				<!-- PIN code -->
+				<div id="jv-field-pincode">
+					<label for="jv-f-pincode" class="mb-1 block text-sm font-bold text-[#111]"
+						>PIN code<span class="text-[#C52C2C]">*</span></label
+					>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.6" />
+								<path d="M8 9h8M8 13h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+							</svg>
+						</span>
+						<input
+							id="jv-f-pincode"
+							name="pincode"
+							type="text"
+							inputmode="numeric"
+							maxlength="6"
+							autocomplete="off"
+							placeholder="Enter 6 Digit Pincode"
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						/>
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Enter a valid 6-digit PIN code.</p>
+				</div>
+
+				<!-- State -->
+				<div id="jv-field-state">
+					<label for="jv-f-state" class="mb-1 block text-sm font-bold text-[#111]"
+						>State<span class="text-[#C52C2C]">*</span></label
+					>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path
+									d="M12 21s-6.5-5.7-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.3-6.5 11-6.5 11Z"
+									stroke="currentColor"
+									stroke-width="1.6"
+									stroke-linejoin="round"
+								/>
+								<circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+						</span>
+						<input
+							id="jv-f-state"
+							name="state"
+							type="text"
+							autocomplete="address-level1"
+							placeholder="State"
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						/>
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Please select your state.</p>
+				</div>
+
+				<!-- City -->
+				<div id="jv-field-city">
+					<label for="jv-f-city" class="mb-1 block text-sm font-bold text-[#111]"
+						>City<span class="text-[#C52C2C]">*</span></label
+					>
+					<div class="flex items-stretch overflow-hidden rounded-xl border border-black/15 focus-within:border-black/40">
+						<span class="flex w-11 flex-none items-center justify-center border-r border-black/15 bg-[#f6f6f6] text-[#6b7a8f]">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+								<path
+									d="M12 21s-6.5-5.7-6.5-11A6.5 6.5 0 0 1 18.5 10c0 5.3-6.5 11-6.5 11Z"
+									stroke="currentColor"
+									stroke-width="1.6"
+									stroke-linejoin="round"
+								/>
+								<circle cx="12" cy="10" r="2.2" stroke="currentColor" stroke-width="1.6" />
+							</svg>
+						</span>
+						<input
+							id="jv-f-city"
+							name="city"
+							type="text"
+							autocomplete="address-level2"
+							placeholder="City"
+							class="w-full min-w-0 flex-1 px-3 py-3 text-base text-[#111] outline-none"
+						/>
+					</div>
+					<p class="jv-error mt-1 hidden text-xs text-[#C52C2C]">Please enter your city.</p>
+				</div>
+
+				<p id="jv-checkout-form-error" class="hidden text-sm font-semibold text-[#C52C2C]"></p>
+
+				<!-- Actions: flow at the end of the form so they scroll with content -->
+				<div id="jv-checkout-actions" class="mt-2 flex flex-col gap-2 pb-[env(safe-area-inset-bottom)]">
+					{
+						ONLINE_PAYMENTS_ENABLED && (
+							<button
+								type="button"
+								id="jv-checkout-pay-online"
+								class="w-full rounded-xl bg-[#1d2e24] px-4 py-3.5 text-center text-white active:opacity-90"
+							>
+								<span id="jv-checkout-online-label" class="block text-base font-bold">{isCameraCampaign ? `Pay online & save ₹${prepaidDiscount}` : 'Pay Online · Save ₹100'}</span>
+								<span id="jv-checkout-online-amount" class="block text-xs opacity-90">₹0 · UPI / Card</span>
+							</button>
+						)
+					}
+					<button
+						type="button"
+						id="jv-checkout-place-order"
+						class="w-full rounded-xl bg-[#C52C2C] px-4 py-3.5 text-center text-white active:opacity-90"
+					>
+						<span class="block text-base font-bold">{isCameraCampaign ? 'Place COD order' : 'Place Order · Cash on Delivery'}</span>
+						<span id="jv-checkout-cod-amount" class="block text-xs opacity-90">₹0</span>
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+
+{isCameraCampaign && exitOfferDiscount > 0 && <div id="jv-exit-offer-overlay" class="hidden" aria-hidden="true">
+	<div class="fixed inset-0 z-[60] bg-black/50" data-jv-offer-dismiss></div>
+	<div role="dialog" aria-modal="true" aria-labelledby="jv-exit-offer-heading" class="camera-exit-dialog fixed left-1/2 top-1/2 z-[61] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-5 shadow-2xl">
+		<div class="camera-offer-coin">₹{exitOfferDiscount}</div>
+		<h2 id="jv-exit-offer-heading">Wait—take an extra ₹{exitOfferDiscount} off</h2>
+		<p>Use this one-time saving on either payment option.</p>
+		<button type="button" id="jv-offer-online"><span>Pay online with ₹{exitOfferDiscount} off</span><strong>₹{Math.max((products[0]?.variants[0]?.price || 0) - prepaidDiscount - exitOfferDiscount, 0)}</strong></button>
+		<button type="button" id="jv-offer-cod" class="camera-offer-cod-button"><span>Place COD with ₹{exitOfferDiscount} off</span><strong>₹{Math.max((products[0]?.variants[0]?.price || 0) - exitOfferDiscount, 0)}</strong></button>
+		<button type="button" id="jv-offer-decline">No thanks, close</button>
+	</div>
+</div>}
+
+<style is:global>
+	/* Separate compositing layers prevent iOS Safari from painting the product
+	   page through the floating sheet while the keyboard/autofill UI animates. */
+	#jv-checkout-backdrop {
+		backface-visibility: hidden;
+		transform: translateZ(0);
+		will-change: opacity;
+	}
+	#jv-checkout-sheet {
+		color-scheme: light;
+		contain: layout paint style;
+		transform: translate3d(0, 0, 0);
+		will-change: transform;
+	}
+	#jv-checkout-sheet input,
+	#jv-checkout-sheet textarea,
+	#jv-checkout-sheet select {
+		background-color: #fff;
+		color: #111;
+		opacity: 1;
+		-webkit-text-fill-color: #111;
+	}
+	#jv-checkout-sheet input::placeholder,
+	#jv-checkout-sheet textarea::placeholder {
+		color: #9ca3af;
+		opacity: 1;
+		-webkit-text-fill-color: #9ca3af;
+	}
+		#jv-checkout-sheet input:-webkit-autofill,
+	#jv-checkout-sheet textarea:-webkit-autofill,
+	#jv-checkout-sheet select:-webkit-autofill {
+		box-shadow: 0 0 0 1000px #fff inset;
+		-webkit-box-shadow: 0 0 0 1000px #fff inset;
+			-webkit-text-fill-color: #111;
+		}
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-sheet {
+			inset: 22px 1rem auto;
+			max-width: 540px;
+			max-height: calc(100dvh - 44px);
+			border-radius: 1rem;
+		}
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-scroll { padding: 0 1.25rem 1.25rem; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-product-preview,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-summary,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-scroll > .border-t { display:none; }
+		.camera-checkout-kicker { margin-bottom:.25rem; color:#df6339; font-size:.72rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+		.camera-checkout-subtitle { margin-top:.25rem; color:#7b817d; font-size:.88rem; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-form { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:.75rem; margin-top:.6rem; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-name,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-phone { grid-column:span 3; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-email,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-address,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-landmark,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-form-error,
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-actions { grid-column:1/-1; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-pincode { grid-column:1/3; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-city { grid-column:3/5; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-field-state { grid-column:5/7; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-form label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-form > div > div { border-color:#d8dbd8; border-radius:.75rem; background:#fbfbfb; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-form > div > div > span { display:none; }
+		#jv-checkout-overlay[data-campaign="camera"] input,
+		#jv-checkout-overlay[data-campaign="camera"] textarea { background:#fbfbfb; font-size:1rem; resize:none; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-actions { margin-top:.2rem; padding-top:.75rem; border-top:1px solid #e7e9e7; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-actions button { min-height:66px; display:flex; align-items:center; justify-content:space-between; padding: .7rem 1rem; text-align:left; box-shadow:0 6px 0 #0f3523; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-place-order { background:#1e4b35; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-pay-online { background:#df6339; box-shadow:0 6px 0 #a33a1c; }
+		#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-actions button > span:last-child { font-size:1.05rem; font-weight:800; }
+		.camera-exit-dialog { width:calc(100% - 2rem); text-align:center; color:#17231d; }
+		.camera-offer-coin { display:grid; place-items:center; width:54px; height:54px; margin:0 auto 1rem; border-radius:999px; background:#fff1ea; color:#df6339; font-size:1.15rem; font-weight:800; }
+		.camera-exit-dialog h2 { font-size:1.55rem; line-height:1.15; font-weight:800; }
+		.camera-exit-dialog > p { margin:.75rem 0 1.25rem; color:#7b817d; }
+		.camera-exit-dialog > button:not(#jv-offer-decline) { width:100%; min-height:64px; margin-top:.75rem; padding:0 1rem; display:flex; align-items:center; justify-content:space-between; border-radius:.8rem; color:#fff; background:#df6339; box-shadow:0 6px 0 #a33a1c; }
+		.camera-exit-dialog .camera-offer-cod-button { background:#1e4b35 !important; box-shadow:0 6px 0 #0f3523 !important; }
+		.camera-exit-dialog strong { font-size:1.35rem; }
+		#jv-offer-decline { margin-top:1.5rem; color:#767d79; text-decoration:underline; text-underline-offset:3px; }
+		@media(max-width:560px){
+			#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-sheet { inset:12px .75rem auto; max-height:calc(100dvh - 24px); }
+			#jv-checkout-overlay[data-campaign="camera"] #jv-checkout-scroll { padding:0 1rem 1rem; }
+			#jv-checkout-overlay[data-campaign="camera"] #jv-field-name,
+			#jv-checkout-overlay[data-campaign="camera"] #jv-field-phone { grid-column:span 3; }
+			.camera-exit-dialog { width:calc(100% - 2rem); }
+		}
+	</style>
+
+<script define:vars={{ productMap, onlinePaymentsEnabled: ONLINE_PAYMENTS_ENABLED, campaignMode: campaign || 'default', prepaidDiscount, exitOfferDiscount, blockedPinPrefixes: [...BLOCKED_PIN_PREFIXES], blockedStateSource: BLOCKED_STATE_PATTERN.source, blockedDestinationMessage: BLOCKED_DESTINATION_MESSAGE }} is:inline>
+	(function () {
+		var PRODUCTS = productMap;
+		var ONLINE_PAYMENTS_AVAILABLE = onlinePaymentsEnabled;
+		var CAMPAIGN_MODE = campaignMode;
+		var PREPAID_DISCOUNT = Number(prepaidDiscount) || 0;
+		var EXIT_OFFER_DISCOUNT = Number(exitOfferDiscount) || 0;
+		var state = { slug: '', variantId: '', qty: 1, price: 0, prepaidDiscount: PREPAID_DISCOUNT, title: '', variantTitle: '', image: '', mode: '', checkoutIntent: '', checkoutId: '', offerCode: '' };
+		var submitting = false;
+		var filledCheckoutId = '';
+
+		var overlay = document.getElementById('jv-checkout-overlay');
+		var backdrop = document.getElementById('jv-checkout-backdrop');
+		var sheet = document.getElementById('jv-checkout-sheet');
+		var closeBtn = document.getElementById('jv-checkout-close');
+		var scrollArea = document.getElementById('jv-checkout-scroll');
+		var form = document.getElementById('jv-checkout-form');
+		var formError = document.getElementById('jv-checkout-form-error');
+
+		var thumb = document.getElementById('jv-checkout-thumb');
+		var qtyBadge = document.getElementById('jv-checkout-qty-badge');
+		var titleEl = document.getElementById('jv-checkout-title');
+		var variantEl = document.getElementById('jv-checkout-variant');
+		var priceEl = document.getElementById('jv-checkout-price');
+		var priceLabelEl = document.getElementById('jv-checkout-price-label');
+		var saveBadgeEl = document.getElementById('jv-checkout-save-badge');
+		var subtotalRowEl = document.getElementById('jv-checkout-subtotal-row');
+		var subtotalEl = document.getElementById('jv-checkout-subtotal');
+		var totalLabelEl = document.getElementById('jv-checkout-total-label');
+		var totalEl = document.getElementById('jv-checkout-total');
+		var onlineAmountEl = document.getElementById('jv-checkout-online-amount');
+		var codAmountEl = document.getElementById('jv-checkout-cod-amount');
+		var payOnlineBtn = document.getElementById('jv-checkout-pay-online');
+		var placeOrderBtn = document.getElementById('jv-checkout-place-order');
+		var exitOfferOverlay = document.getElementById('jv-exit-offer-overlay');
+		var offerOnlineBtn = document.getElementById('jv-offer-online');
+		var offerCodBtn = document.getElementById('jv-offer-cod');
+		var offerDeclineBtn = document.getElementById('jv-offer-decline');
+		var exitOfferSeen = false;
+
+		function fmt(n) {
+			return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+		}
+
+		function readJSON(key) {
+			try {
+				var raw = localStorage.getItem(key);
+				return raw ? JSON.parse(raw) : null;
+			} catch (e) {
+				return null;
+			}
+		}
+
+		function clearErrors() {
+			form.querySelectorAll('.jv-error').forEach(function (el) {
+				el.classList.add('hidden');
+			});
+			form.querySelectorAll('input').forEach(function (el) {
+				el.classList.remove('border-[#C52C2C]');
+			});
+			formError.classList.add('hidden');
+			formError.textContent = '';
+		}
+
+		function showFieldError(input) {
+			input.classList.add('border-[#C52C2C]');
+			var wrap = input.closest('div');
+			if (wrap) {
+				var err = wrap.parentElement.querySelector('.jv-error');
+				if (err) err.classList.remove('hidden');
+			}
+		}
+
+		// Serviceability, mirrored from src/lib/serviceability.ts via define:vars
+		// so the two can never disagree. The server re-checks on every order.
+		var blockedState = new RegExp(blockedStateSource, 'i');
+		function isBlockedPin(pin) {
+			var digits = String(pin || '').replace(/\D/g, '');
+			return blockedPinPrefixes.some(function (prefix) { return digits.indexOf(prefix) === 0; });
+		}
+		function isBlockedDestination() {
+			return isBlockedPin(form.pincode.value) || blockedState.test(form.state.value || '');
+		}
+		function showBlockedDestination() {
+			formError.textContent = blockedDestinationMessage;
+			formError.classList.remove('hidden');
+			showFieldError(form.pincode);
+		}
+
+		function validate() {
+			clearErrors();
+			var ok = true;
+			var name = form.name.value.trim();
+			var phone = form.phone.value.trim();
+			var address = form.address.value.trim();
+			var pincode = form.pincode.value.trim();
+			var city = form.city.value.trim();
+			var stateVal = form.state.value.trim();
+			var email = form.email ? form.email.value.trim() : '';
+
+			if (!name) {
+				showFieldError(form.name);
+				ok = false;
+			}
+			if (!/^\d{10}$/.test(phone)) {
+				showFieldError(form.phone);
+				ok = false;
+			}
+			if (!address) {
+				showFieldError(form.address);
+				ok = false;
+			}
+			if (!/^\d{6}$/.test(pincode)) {
+				showFieldError(form.pincode);
+				ok = false;
+			}
+			if (!city) {
+				showFieldError(form.city);
+				ok = false;
+			}
+			if (!stateVal) {
+				showFieldError(form.state);
+				ok = false;
+			}
+			if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+				showFieldError(form.email);
+				ok = false;
+			}
+			// Checked last so its message is the one left on screen.
+			if (ok && isBlockedDestination()) {
+				showBlockedDestination();
+				ok = false;
+			}
+			return ok;
+		}
+
+		function getUtm() {
+			var utm = readJSON('jv_utm') || {};
+			return {
+				utm_source: utm.utm_source || '',
+				utm_medium: utm.utm_medium || '',
+				utm_campaign: utm.utm_campaign || '',
+				utm_content: utm.utm_content || '',
+				utm_term: utm.utm_term || '',
+				fbclid: utm.fbclid || '',
+			};
+		}
+
+		function saveAddress() {
+			var addr = {
+				name: form.name.value.trim(),
+				phone: form.phone.value.trim(),
+				email: form.email ? form.email.value.trim() : '',
+				address: form.address.value.trim(),
+				landmark: form.landmark.value.trim(),
+				pincode: form.pincode.value.trim(),
+				city: form.city.value.trim(),
+				state: form.state.value.trim(),
+			};
+			try {
+				localStorage.setItem('jv_addr', JSON.stringify(addr));
+			} catch (e) {}
+		}
+
+		function clearCartBadge() {
+			try {
+				localStorage.setItem('jv_cart', JSON.stringify([]));
+			} catch (e) {}
+			document.dispatchEvent(new CustomEvent('jv:cart-updated'));
+		}
+
+		function getBrowserId() {
+			var cookieMatch = document.cookie.match(/(?:^|;\s*)jv_bid=([^;]+)/);
+			var cookieBid = cookieMatch ? decodeURIComponent(cookieMatch[1]) : '';
+			try {
+				var bid = localStorage.getItem('jv_bid') || cookieBid;
+				if (!bid) {
+					if (window.crypto && window.crypto.getRandomValues) {
+						var bytes = new Uint8Array(12);
+						window.crypto.getRandomValues(bytes);
+						bid = 'b-' + Array.prototype.map.call(bytes, function (value) { return value.toString(16).padStart(2, '0'); }).join('');
+					} else {
+						bid = 'b-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+					}
+					localStorage.setItem('jv_bid', bid);
+				}
+				document.cookie = 'jv_bid=' + encodeURIComponent(bid) + '; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+				return bid;
+			} catch (e) {
+				if (cookieBid) return cookieBid;
+				var fallback = 'b-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12);
+				document.cookie = 'jv_bid=' + encodeURIComponent(fallback) + '; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+				return fallback;
+			}
+		}
+
+		function newCheckoutId() {
+			if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+				return 'jvco:' + Date.now().toString(36) + ':' + window.crypto.randomUUID();
+			}
+			return 'jvco:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 14) + Math.random().toString(36).slice(2, 14);
+		}
+
+		function isFormComplete() {
+			return Boolean(
+				form.name.value.trim() &&
+				/^\d{10}$/.test(form.phone.value.trim()) &&
+				form.address.value.trim() &&
+				/^\d{6}$/.test(form.pincode.value.trim()) &&
+				form.city.value.trim() &&
+				form.state.value.trim()
+			);
+		}
+
+		function sendCheckoutStage(stage) {
+			if (!state.checkoutId || !state.slug) return;
+			var utm = getUtm();
+			try {
+				fetch('/api/checkout-funnel', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						stage: stage,
+						checkoutId: state.checkoutId,
+						browserId: getBrowserId(),
+						slug: state.slug,
+						productTitle: state.title,
+						variantId: String(state.variantId || ''),
+						paymentMode: state.checkoutIntent || (state.mode === 'online' ? 'prepaid' : state.mode === 'cod' ? 'cod' : 'unknown'),
+						utmSource: utm.utm_source,
+						utmCampaign: utm.utm_campaign,
+					}),
+					keepalive: true,
+				});
+			} catch (e) {}
+		}
+
+		function maybeTrackFilled() {
+			if (!state.checkoutId || filledCheckoutId === state.checkoutId || !isFormComplete()) return;
+			filledCheckoutId = state.checkoutId;
+			sendCheckoutStage('filled');
+		}
+
+		function buildPayload(paymentMethod) {
+			var utm = getUtm();
+			return {
+				checkoutId: state.checkoutId,
+				browserId: getBrowserId(),
+				name: form.name.value.trim(),
+				phone: form.phone.value.trim(),
+				email: form.email ? form.email.value.trim() : '',
+				address: form.address.value.trim(),
+				landmark: form.landmark.value.trim(),
+				pincode: form.pincode.value.trim(),
+				city: form.city.value.trim(),
+				state: form.state.value.trim(),
+				items: [
+					{
+						slug: state.slug,
+						title: state.title,
+						variant: state.variantTitle,
+						variantId: Number(state.variantId),
+						price: state.price,
+						qty: state.qty,
+					},
+				],
+				paymentMethod: paymentMethod,
+				offerCode: state.offerCode || undefined,
+				utm: utm,
+				meta: window.jvMetaContext
+					? window.jvMetaContext()
+					: { consent: true, eventSourceUrl: window.location.href },
+			};
+		}
+
+		function setSubmitting(isSubmitting) {
+			submitting = isSubmitting;
+			[payOnlineBtn, placeOrderBtn].forEach(function (btn) {
+				if (!btn) return;
+				btn.disabled = isSubmitting;
+				btn.style.opacity = isSubmitting ? '0.6' : '';
+			});
+		}
+
+		var cashfreeSdkPromise = null;
+		function loadCashfreeSdk() {
+			if (typeof window.Cashfree === 'function') return Promise.resolve();
+			if (cashfreeSdkPromise) return cashfreeSdkPromise;
+			cashfreeSdkPromise = new Promise(function (resolve, reject) {
+				var script = document.querySelector('script[data-jv-cashfree-sdk]');
+				var settled = false;
+				var timer = null;
+				var finish = function (error) {
+					if (settled) return;
+					settled = true;
+					if (timer) clearTimeout(timer);
+					if (error) {
+						if (script && script.parentNode) script.parentNode.removeChild(script);
+						reject(error);
+						return;
+					}
+					resolve();
+				};
+				var loaded = function () {
+					if (script) script.setAttribute('data-jv-cashfree-state', 'loaded');
+					if (typeof window.Cashfree === 'function') finish();
+					else finish(new Error('Cashfree checkout could not load. Please try again.'));
+				};
+				var failed = function () { finish(new Error('Cashfree checkout could not load. Please try again.')); };
+				if (script && script.getAttribute('data-jv-cashfree-state') === 'loaded') {
+					loaded();
+					return;
+				}
+				if (!script) {
+					script = document.createElement('script');
+					script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
+					script.async = true;
+					script.setAttribute('data-jv-cashfree-sdk', '1');
+					script.setAttribute('data-jv-cashfree-state', 'loading');
+				}
+				script.addEventListener('load', loaded, { once: true });
+				script.addEventListener('error', failed, { once: true });
+				timer = setTimeout(failed, 12_000);
+				if (!script.parentNode) document.head.appendChild(script);
+			}).catch(function (error) {
+				// A flaky SDK download must not poison every later retry on this page.
+				cashfreeSdkPromise = null;
+				throw error;
+			});
+			return cashfreeSdkPromise;
+		}
+
+		async function placeOrder(paymentMethod) {
+			if (submitting) return;
+			state.checkoutIntent = paymentMethod === 'online_requested' ? 'prepaid' : 'cod';
+			if (!validate()) return;
+			filledCheckoutId = state.checkoutId;
+			// Do not launch optional D1 writes beside the critical order/payment
+			// request. The server records the authoritative purchased funnel after
+			// inserting an order, and pending payments retain prepaid recovery data.
+			setSubmitting(true);
+			formError.classList.add('hidden');
+			var chargedTotal = chargedTotalFor(paymentMethod === 'online_requested' ? 'online' : 'cod');
+			window.jvTrack && window.jvTrack(
+				'AddPaymentInfo',
+				{
+					value: chargedTotal,
+					currency: 'INR',
+					content_type: 'product',
+					content_ids: [String(state.variantId || state.slug)],
+					contents: [{ id: String(state.variantId || state.slug), quantity: state.qty, item_price: state.price }],
+					payment_method: paymentMethod === 'cod' ? 'cod' : 'prepaid',
+				},
+				{
+					userData: {
+						name: form.name.value.trim(),
+						phone: form.phone.value.trim(),
+						pincode: form.pincode.value.trim(),
+						city: form.city.value.trim(),
+						state: form.state.value.trim(),
+					},
+				}
+			);
+			try {
+				if (paymentMethod === 'online_requested') {
+					// ONLINE: create a Cashfree payment session server-side, then load
+					// Hosted Checkout only after the customer taps Pay Online. The real
+					// order is created only after Cashfree reports PAID server-to-server.
+					var sdkReady = loadCashfreeSdk().then(
+						function () { return { ok: true }; },
+						function (error) { return { ok: false, error: error }; }
+					);
+					var cashfreeRes = await fetch('/api/cashfree/initiate', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify(buildPayload('online_requested')),
+					});
+					var paymentSession = await cashfreeRes.json().catch(function () { return null; });
+					if (!cashfreeRes.ok || !paymentSession || !paymentSession.paymentSessionId) {
+						throw new Error(paymentSession && paymentSession.error ? paymentSession.error : 'Could not start Cashfree payment. Please try again.');
+					}
+					var sdkOutcome = await sdkReady;
+					if (!sdkOutcome.ok) throw sdkOutcome.error;
+					if (typeof window.Cashfree !== 'function') throw new Error('Cashfree checkout is unavailable. Please try again.');
+					saveAddress();
+					try {
+						sessionStorage.setItem('jv_cashfree_retry_url', window.location.pathname + window.location.search);
+						// Safety net: if Cashfree's redirect back to the site dies on a
+						// flaky connection, the next page the customer opens checks this
+						// pending payment and completes the journey (see Base.astro).
+						localStorage.setItem('jv_cf_pending', JSON.stringify({ id: paymentSession.orderId, at: Date.now(), checks: 0 }));
+					} catch (e) {}
+					var cashfree = window.Cashfree({ mode: paymentSession.mode === 'sandbox' ? 'sandbox' : 'production' });
+					// Use Cashfree's standard hosted checkout. This is the most broadly
+					// compatible path across Safari and Facebook/Instagram in-app
+					// browsers. Cashfree returns to our signed server-verification route.
+					var checkoutResult = await cashfree.checkout({ paymentSessionId: paymentSession.paymentSessionId, redirectTarget: '_self' });
+					if (checkoutResult && checkoutResult.error) {
+						throw new Error(checkoutResult.error.message || 'Cashfree could not open checkout. Please try again.');
+					}
+					return;
+				}
+
+				// COD: create the order immediately.
+				var res = await fetch('/api/orders', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify(buildPayload('cod')),
+				});
+				var data = await res.json().catch(function () { return {}; });
+				if (!res.ok || !data.orderNumber) {
+					throw new Error(data.error || 'Could not place order. Please try again.');
+				}
+				saveAddress();
+				clearCartBadge();
+				window.location.href =
+					'/thank-you/?order=' + encodeURIComponent(data.orderNumber) + '&method=cod&amount=' + encodeURIComponent(chargedTotalFor('cod')) +
+					(data.trackingToken ? '&tracking=' + encodeURIComponent(data.trackingToken) : '') +
+					(data.queued ? '&queued=1' : '') +
+					(data.duplicate ? '&duplicate=1' : '');
+			} catch (err) {
+				formError.textContent = (err && err.message) || 'Something went wrong. Please try again.';
+				formError.classList.remove('hidden');
+			} finally {
+				setSubmitting(false);
+			}
+		}
+
+		function chargedTotalFor(mode) {
+			var subtotal = state.price * state.qty;
+			var discount = (mode === 'online' ? state.prepaidDiscount : 0) + (state.offerCode ? EXIT_OFFER_DISCOUNT : 0);
+			return Math.max(subtotal - discount, 0);
+		}
+
+		function updateTotals() {
+			var subtotal = state.price * state.qty;
+			var onlineOnly = state.mode === 'online';
+			var total = chargedTotalFor(onlineOnly ? 'online' : 'cod');
+			var saved = (onlineOnly ? state.prepaidDiscount : 0) + (state.offerCode ? EXIT_OFFER_DISCOUNT : 0);
+			// Customers entering from Pay Online see only the amount Cashfree will
+			// actually charge. The undiscounted COD amount is not repeated at the top.
+			if (priceEl) priceEl.textContent = fmt(total);
+			if (priceLabelEl) priceLabelEl.textContent = onlineOnly ? 'Prepaid price' : 'Order total';
+			if (saveBadgeEl) {
+				saveBadgeEl.classList.toggle('hidden', !saved);
+				saveBadgeEl.textContent = fmt(saved) + ' saved';
+			}
+			if (subtotalRowEl) subtotalRowEl.classList.toggle('hidden', onlineOnly);
+			if (totalLabelEl) totalLabelEl.textContent = onlineOnly ? 'Prepaid total · ' + fmt(saved) + ' saved' : 'Total';
+			if (subtotalEl) subtotalEl.textContent = fmt(subtotal);
+			if (totalEl) totalEl.textContent = fmt(total);
+			if (codAmountEl) codAmountEl.textContent = fmt(chargedTotalFor('cod'));
+			// `total` already includes the prepaid discount when the modal was opened
+			// from a Pay Online CTA. Apply the discount here only when online payment
+			// is being offered from the COD/default checkout state.
+			var onlineAmount = chargedTotalFor('online');
+			if (onlineAmountEl) onlineAmountEl.textContent = fmt(onlineAmount) + ' · UPI / Card';
+			var onlineLabel = document.getElementById('jv-checkout-online-label');
+			if (onlineLabel) {
+				var onlineSaving = state.prepaidDiscount + (state.offerCode ? EXIT_OFFER_DISCOUNT : 0);
+				onlineLabel.textContent = CAMPAIGN_MODE === 'camera'
+					? 'Pay online & save ' + fmt(onlineSaving)
+					: 'Pay Online · Save ' + fmt(onlineSaving);
+			}
+		}
+
+		function prefillAddress() {
+			var addr = readJSON('jv_addr');
+			if (!addr) return;
+			if (form.name && addr.name) form.name.value = addr.name;
+			if (form.phone && addr.phone) form.phone.value = addr.phone;
+			if (form.email && addr.email) form.email.value = addr.email;
+			if (form.address && addr.address) form.address.value = addr.address;
+			if (form.landmark && addr.landmark) form.landmark.value = addr.landmark;
+			if (form.city && addr.city) form.city.value = addr.city;
+			if (form.state && addr.state) form.state.value = addr.state;
+		}
+
+		// iOS-safe scroll lock. Plain overflow:hidden stops holding on iOS Safari
+		// the moment the keyboard opens: the visual viewport shifts and the page
+		// behind bleeds through the backdrop while typing. Pinning <body> with
+		// position:fixed is the lock that actually holds. The backdrop and sheet
+		// are separate fixed SIBLINGS (not children of a fixed wrapper), and
+		// position:fixed on an ancestor does not re-anchor fixed descendants, so
+		// this does not reintroduce the Safari compositing issue that markup
+		// separation was added to avoid.
+		var savedScrollY = 0;
+		function lockScroll(lock) {
+			var body = document.body;
+			var html = document.documentElement;
+			if (lock) {
+				savedScrollY = window.scrollY || window.pageYOffset || 0;
+				body.style.position = 'fixed';
+				body.style.top = -savedScrollY + 'px';
+				body.style.left = '0';
+				body.style.right = '0';
+				body.style.width = '100%';
+				body.style.overflow = 'hidden';
+				html.style.overflow = 'hidden';
+			} else {
+				body.style.position = '';
+				body.style.top = '';
+				body.style.left = '';
+				body.style.right = '';
+				body.style.width = '';
+				body.style.overflow = '';
+				html.style.overflow = '';
+				window.scrollTo(0, savedScrollY);
+			}
+		}
+
+		function openModal(opts) {
+			var slug = opts && opts.slug;
+			var product = PRODUCTS[slug];
+			if (!product) return;
+			var qty = Math.max(1, parseInt(opts.qty, 10) || 1);
+			var variant =
+				product.variants.find(function (v) {
+					return String(v.id) === String(opts.variantId);
+				}) || product.variants[0];
+			if (!variant) return;
+
+			state.slug = slug;
+			state.variantId = variant.id;
+			state.qty = qty;
+			state.price = variant.price;
+			state.prepaidDiscount = Number.isFinite(Number(variant.prepaidDiscount))
+				? Math.max(0, Number(variant.prepaidDiscount))
+				: PREPAID_DISCOUNT;
+			state.title = product.title;
+			state.variantTitle = variant.title;
+			state.image = product.image;
+			state.mode = ONLINE_PAYMENTS_AVAILABLE && opts && opts.mode === 'online' ? 'online' : 'cod';
+			state.checkoutIntent = state.mode === 'online' ? 'prepaid' : state.mode === 'cod' ? 'cod' : '';
+			state.offerCode = '';
+			state.checkoutId = newCheckoutId();
+			filledCheckoutId = '';
+			sendCheckoutStage('opened');
+			var checkoutValue = chargedTotalFor(state.mode === 'online' ? 'online' : 'cod');
+			window.jvTrack && window.jvTrack('InitiateCheckout', {
+				value: checkoutValue,
+				currency: 'INR',
+				content_type: 'product',
+				content_name: state.title,
+				content_ids: [String(state.variantId || state.slug)],
+				contents: [{ id: String(state.variantId || state.slug), quantity: state.qty, item_price: state.price }],
+				payment_method: state.mode === 'online' ? 'prepaid' : 'cod',
+			});
+
+			if (thumb) {
+				thumb.src = product.image;
+				thumb.alt = product.title;
+			}
+			if (qtyBadge) qtyBadge.textContent = String(qty);
+			if (titleEl) titleEl.textContent = product.title;
+			if (variantEl) variantEl.textContent = variant.title;
+
+			updateTotals();
+			clearErrors();
+			prefillAddress();
+			setTimeout(maybeTrackFilled, 0);
+
+			// Context-aware buttons when prepaid is enabled:
+			//  - 'online' → only Pay Online (no option to switch to COD)
+			//  - 'cod'    → Place Order primary + Pay Online below as the "switch to
+			//              online & save" option
+			//  - default  → both
+			configureModeActions();
+
+			overlay.classList.remove('hidden');
+			overlay.setAttribute('aria-hidden', 'false');
+			lockScroll(true);
+
+			// Always start at the top of the form.
+			if (scrollArea) scrollArea.scrollTop = 0;
+		}
+
+		function configureModeActions() {
+			var mode = state.mode;
+			if (payOnlineBtn) payOnlineBtn.style.display = ONLINE_PAYMENTS_AVAILABLE ? '' : 'none';
+			if (placeOrderBtn) placeOrderBtn.style.display = mode === 'online' ? 'none' : '';
+			if (payOnlineBtn && placeOrderBtn) {
+				if (mode === 'cod') {
+					// COD is the primary action; Pay Online sits under it as the option.
+					placeOrderBtn.style.order = '1';
+					payOnlineBtn.style.order = '2';
+				} else {
+					payOnlineBtn.style.order = '1';
+					placeOrderBtn.style.order = '2';
+				}
+			}
+
+		}
+
+		function closeModal() {
+			if (typeof captureAbandoned === 'function') captureAbandoned();
+			overlay.setAttribute('aria-hidden', 'true');
+			overlay.classList.add('hidden');
+			if (exitOfferOverlay && EXIT_OFFER_DISCOUNT > 0 && !exitOfferSeen && state.slug === 'car-camera-lens-protector-4pcs') {
+				exitOfferSeen = true;
+				exitOfferOverlay.classList.remove('hidden');
+				exitOfferOverlay.setAttribute('aria-hidden', 'false');
+				return;
+			}
+			lockScroll(false);
+		}
+
+		function dismissExitOffer() {
+			if (!exitOfferOverlay) return;
+			exitOfferOverlay.classList.add('hidden');
+			exitOfferOverlay.setAttribute('aria-hidden', 'true');
+			lockScroll(false);
+		}
+
+		function acceptExitOffer(mode) {
+			if (!exitOfferOverlay) return;
+			state.offerCode = 'camera-exit-50';
+			state.mode = mode;
+			state.checkoutIntent = mode === 'online' ? 'prepaid' : 'cod';
+			exitOfferOverlay.classList.add('hidden');
+			exitOfferOverlay.setAttribute('aria-hidden', 'true');
+			updateTotals();
+			configureModeActions();
+			overlay.classList.remove('hidden');
+			overlay.setAttribute('aria-hidden', 'false');
+			if (scrollArea) scrollArea.scrollTop = 0;
+		}
+
+		if (closeBtn) closeBtn.addEventListener('click', closeModal);
+		if (backdrop) backdrop.addEventListener('click', closeModal);
+		if (offerOnlineBtn) offerOnlineBtn.addEventListener('click', function () { acceptExitOffer('online'); });
+		if (offerCodBtn) offerCodBtn.addEventListener('click', function () { acceptExitOffer('cod'); });
+		if (offerDeclineBtn) offerDeclineBtn.addEventListener('click', dismissExitOffer);
+		if (exitOfferOverlay) {
+			var offerDismiss = exitOfferOverlay.querySelector('[data-jv-offer-dismiss]');
+			if (offerDismiss) offerDismiss.addEventListener('click', dismissExitOffer);
+		}
+		document.addEventListener('keydown', function (event) {
+			if (event.key !== 'Escape') return;
+			if (exitOfferOverlay && !exitOfferOverlay.classList.contains('hidden')) dismissExitOffer();
+			else if (overlay && !overlay.classList.contains('hidden')) closeModal();
+		});
+
+		if (payOnlineBtn) {
+			payOnlineBtn.addEventListener('click', function () {
+				placeOrder('online_requested');
+			});
+		}
+		if (placeOrderBtn) {
+			placeOrderBtn.addEventListener('click', function () {
+				placeOrder('cod');
+			});
+		}
+
+		// Phone: digits only, capped at 10.
+		if (form.phone) {
+			form.phone.addEventListener('input', function () {
+				this.value = this.value.replace(/\D/g, '').slice(0, 10);
+			});
+		}
+
+		// PIN code: digits only, capped at six. On the sixth digit we look up the
+		// STATE and fill it. City is deliberately NOT filled — the upstream city
+		// name is often the revenue district rather than what the customer would
+		// write, so that field stays manual.
+		var pinLookupToken = 0;
+
+		function lookupState(pin) {
+			var token = ++pinLookupToken;
+			fetch('/api/pincode?pin=' + encodeURIComponent(pin), { headers: { Accept: 'application/json' } })
+				.then(function (response) { return response.ok ? response.json() : null; })
+				.then(function (data) {
+					// A slower earlier request must never overwrite a newer PIN's answer.
+					if (!data || !data.ok || !data.state || token !== pinLookupToken) return;
+					if (blockedState.test(data.state)) { showBlockedDestination(); return; }
+					form.state.value = data.state;
+					maybeTrackFilled();
+				})
+				.catch(function () {});
+			// A failed lookup is silent by design: State stays typeable, so the
+			// order can still be placed if the upstream service is unavailable.
+		}
+
+		if (form.pincode) {
+			form.pincode.addEventListener('input', function () {
+				this.value = this.value.replace(/\D/g, '').slice(0, 6);
+				var pin = this.value;
+				if (formError.textContent === blockedDestinationMessage) clearErrors();
+				if (pin.length !== 6) return;
+				// Blocked PINs are caught locally, without spending a lookup.
+				if (isBlockedPin(pin)) { showBlockedDestination(); return; }
+				lookupState(pin);
+			});
+		}
+
+		// iOS Safari can finish its keyboard animation before reporting the final
+		// viewport geometry. Re-center only the sheet's own scroll container after
+		// both the initial focus and the delayed keyboard resize; never move the page.
+		function keepFocusedFieldVisible(field) {
+			if (!scrollArea || !field || overlay.classList.contains('hidden')) return;
+			var areaRect = scrollArea.getBoundingClientRect();
+			var fieldRect = field.getBoundingClientRect();
+			var safeTop = areaRect.top + 72;
+			var safeBottom = areaRect.bottom - 96;
+			if (fieldRect.top < safeTop) scrollArea.scrollTop -= safeTop - fieldRect.top;
+			else if (fieldRect.bottom > safeBottom) scrollArea.scrollTop += fieldRect.bottom - safeBottom;
+		}
+		form.addEventListener('focusin', function (event) {
+			var field = event.target;
+			if (!field || !field.matches || !field.matches('input, textarea, select')) return;
+			setTimeout(function () { keepFocusedFieldVisible(field); }, 80);
+			setTimeout(function () { keepFocusedFieldVisible(field); }, 420);
+		});
+
+		// Abandoned-checkout capture: once a valid phone + address exist, save a
+		// recoverable record (debounced). Cleared server-side on order completion.
+		function captureAbandoned() {
+			var phone = form.phone.value.trim();
+			var address = form.address.value.trim();
+			if (!/^\d{10}$/.test(phone) || !address) return;
+			try {
+				fetch('/api/abandoned', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({
+						checkoutMode: state.checkoutIntent || (state.mode === 'online' ? 'prepaid' : state.mode === 'cod' ? 'cod' : 'unknown'),
+						browserId: getBrowserId(),
+						phone: phone,
+						name: form.name.value.trim(),
+						address: address,
+						landmark: form.landmark.value.trim(),
+						pincode: form.pincode.value.trim(),
+						city: form.city.value.trim(),
+						state: form.state.value.trim(),
+						slug: state.slug,
+						productTitle: state.title,
+						variantTitle: state.variantTitle,
+						price: state.price,
+					}),
+					keepalive: true,
+				});
+			} catch (e) {}
+		}
+		var abandonTimer = null;
+		var formFilledTimer = null;
+		form.addEventListener('input', function () {
+			if (abandonTimer) clearTimeout(abandonTimer);
+			abandonTimer = setTimeout(captureAbandoned, 1500);
+			if (formFilledTimer) clearTimeout(formFilledTimer);
+			formFilledTimer = setTimeout(maybeTrackFilled, 350);
+		});
+		form.addEventListener('change', maybeTrackFilled);
+
+		// Real checkout entry point — overrides the layout's fallback stub.
+		window.jvCheckout = function (opts) {
+			openModal(opts || {});
+		};
+	})();
+</script>

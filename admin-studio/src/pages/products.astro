@@ -1,0 +1,82 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { loadCatalog, storefrontImage } from '../lib/catalog';
+import { getProductPerformance, parseDateRange, rangeQuery, type RangeKey } from '../lib/data';
+import { compactMoney, money, number, percent } from '../lib/format';
+import { studioPath } from '../lib/base';
+import { getProductTimezones } from '../lib/studio-db';
+import { DEFAULT_TIMEZONE_ID, REPORTING_TIMEZONES, timezoneById } from '../lib/timezones';
+
+const range = parseDateRange(Astro.url.searchParams);
+const isOwner = Astro.locals.studioSession?.role === 'owner';
+const catalog = await loadCatalog(isOwner);
+// Reporting timezone per product lives in the Studio database; unset = IST.
+// Loaded BEFORE the performance query, which needs each product's offset to cut
+// that row's range window at the right local midnight.
+let timezoneBySlug = new Map<string, { offset_minutes: number; label: string }>();
+try { timezoneBySlug = await getProductTimezones(); } catch { timezoneBySlug = new Map(); }
+const offsetBySlug = new Map([...timezoneBySlug].map(([slug, zone]) => [slug, zone.offset_minutes]));
+const performance = await getProductPerformance(range, offsetBySlug);
+const performanceBySlug = new Map(performance.map((row) => [row.slug, row]));
+const zoneIdFor = (slug: string) => {
+	const saved = timezoneBySlug.get(slug);
+	if (!saved) return DEFAULT_TIMEZONE_ID;
+	return REPORTING_TIMEZONES.find((zone) => zone.offsetMinutes === saved.offset_minutes && zone.label === saved.label)?.id
+		?? REPORTING_TIMEZONES.find((zone) => zone.offsetMinutes === saved.offset_minutes)?.id
+		?? DEFAULT_TIMEZONE_ID;
+};
+const returnTo = studioPath(`/products?${rangeQuery(range)}`);
+const ranges: Array<{ key: RangeKey; label: string }> = [{key:'7d',label:'7 days'},{key:'30d',label:'30 days'},{key:'90d',label:'90 days'},{key:'all',label:'All time'}];
+const variantCount = catalog.reduce((sum, product) => sum + product.variants.length, 0);
+const skuCoverage = catalog.reduce((sum, product) => sum + product.variants.filter((variant) => variant.sku.trim()).length, 0);
+const weightCoverage = catalog.reduce((sum, product) => sum + product.variants.filter((variant) => variant.grams > 0).length, 0);
+const availableVariants = catalog.reduce((sum, product) => sum + product.variants.filter((variant) => variant.available).length, 0);
+const rangeLabel = range.key === 'custom' ? `${range.from}–${range.to}` : range.key;
+---
+<AppShell title="Products" active="products" eyebrow="Understand" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<div class="page-intro"><p>Published and draft catalog structure joined to real order, revenue, unit, customer, delivery, and payment performance.</p><div class="range-tabs" aria-label="Date range">{ranges.map((item)=><a class="range-tab" href={studioPath(`/products?range=${item.key}`)} aria-current={range.key===item.key?'true':undefined}>{item.label}</a>)}</div></div>
+		{isOwner && <details class="panel product-create-panel" open={Astro.url.searchParams.get('create') === '1'}>
+			<summary class="product-create-summary"><span><strong>Add a new product</strong><small>Images, description, prices, discounts and variants</small></span><span class="button button-primary">Open product builder</span></summary>
+			<div class="panel-body">
+				<form id="product-create-form" class="product-create-form" enctype="multipart/form-data">
+					<div class="product-form-grid">
+						<div class="field product-field-wide"><label for="product-title">Product name</label><input class="input" id="product-title" name="title" required minlength="3" maxlength="160" placeholder="e.g. Ayurvedic Copper Water Bottle" /></div>
+						<div class="field"><label for="product-slug">URL slug</label><input class="input" id="product-slug" name="slug" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" maxlength="100" placeholder="created automatically" /></div>
+						<div class="field"><label for="product-vendor">Vendor</label><input class="input" id="product-vendor" name="vendor" maxlength="120" value="JalVed Store" /></div>
+						<div class="field product-field-wide"><label for="product-tags">Tags</label><input class="input" id="product-tags" name="tags" maxlength="1000" placeholder="wellness, ayurvedic, bestseller" /><small>Separate tags with commas.</small></div>
+						<div class="field product-field-wide"><label for="product-description">Description</label><textarea class="input product-description" id="product-description" name="description" maxlength="10000" placeholder="Explain the product, benefits, how to use it, and care instructions. Blank lines create paragraphs."></textarea></div>
+						<div class="field product-field-wide"><label for="product-images">Product images</label><input class="input product-file" id="product-images" name="images" type="file" accept="image/jpeg,image/png,image/webp" multiple required /><small>1–8 images. JPEG, PNG or WEBP; maximum 5 MB each.</small><div id="product-image-preview" class="product-image-preview" aria-live="polite"></div></div>
+					</div>
+
+					<div class="variant-editor">
+						<div class="variant-editor-head"><div><strong>Variants</strong><p>MRP creates the displayed discount automatically.</p></div><button class="button" id="add-product-variant" type="button">+ Add variant</button></div>
+						<div id="product-variants"></div>
+					</div>
+
+					<div class="product-publish-row"><label class="product-check"><input type="checkbox" name="published" value="1" checked /> Publish immediately</label><div><button class="button" id="product-upload-self-test" type="button">Test image upload</button><button class="button button-primary" id="create-product-submit" type="submit">Create product</button><p class="ops-out" id="product-create-out" role="status"></p></div></div>
+				</form>
+			</div>
+		</details>}
+		<section class="metric-grid metric-grid-four">
+			<article class="metric featured"><div class="metric-label"><span>Published products</span></div><p class="metric-value">{number(catalog.filter((product) => product.published !== false).length)}</p><p class="metric-note">Bundled and Admin Studio catalog</p></article>
+			<article class="metric"><div class="metric-label"><span>Variants</span></div><p class="metric-value">{number(variantCount)}</p><p class="metric-note">{number(availableVariants)} marked available</p></article>
+			<article class="metric"><div class="metric-label"><span>SKU coverage</span></div><p class="metric-value">{percent(variantCount ? skuCoverage/variantCount*100 : 0)}</p><p class="metric-note">{number(skuCoverage)} variants identify stock</p></article>
+			<article class="metric"><div class="metric-label"><span>Weight coverage</span></div><p class="metric-value">{percent(variantCount ? weightCoverage/variantCount*100 : 0)}</p><p class="metric-note">Required for shipping accuracy</p></article>
+		</section>
+		<div class="notice section-gap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4m0 4h.01M10.3 3.8 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/></svg><div><strong>Inventory is not tracked by the production source</strong><p>Availability is a catalog boolean, not on-hand stock. Locations, reservations, transfers, purchase orders, forecasting, and low-stock thresholds cannot be reported truthfully yet.</p></div></div>
+		<section class="panel section-gap">
+			<header class="panel-head"><div class="panel-title"><h2>Catalog and payment performance</h2><p>{rangeLabel} · primary product on accepted orders</p></div></header>
+			<div class="table-scroll"><table class="ledger"><thead><tr><th>Product</th><th>Status</th><th>Variants</th><th class="numeric">Orders</th><th class="numeric">AOV</th><th class="numeric">COD</th><th class="numeric">Prepaid</th><th>Payment mix</th><th class="numeric">COD sales</th><th class="numeric">Prepaid sales</th><th class="numeric">Delivered</th><th class="numeric">Sales</th><th>Reporting timezone</th></tr></thead><tbody>
+				{catalog.map((product) => { const stats=performanceBySlug.get(product.slug); const orders=Number(stats?.orders||0); const cod=Number(stats?.cod_orders||0); const prepaid=Number(stats?.prepaid_orders||0); const known=cod+prepaid; return <tr>
+					<td><a class="product-cell" href={studioPath(`/products/${product.slug}?${rangeQuery(range)}`)}><img class="product-thumb" src={storefrontImage(product.images[0] || '', 160)} alt="" loading="lazy" referrerpolicy="no-referrer"/><div><span class="cell-main link-main">{product.title}</span><span class="cell-sub">{number(Number(stats?.units||0))} units · {number(Number(stats?.customers||0))} customers</span></div></a></td>
+					<td><div class="inline-list"><span class={`status ${product.published === false ? 'status-pending' : 'status-delivered'}`}>{product.published === false ? 'Draft' : 'Published'}</span>{isOwner && product.published === false && <button class="button product-publish-button" type="button" data-publish-product={product.slug}>Publish</button>}</div></td><td><div class="inline-list">{product.variants.slice(0,3).map((variant)=><span class="pill">{variant.title}</span>)}</div></td><td class="numeric"><strong>{number(orders)}</strong></td><td class="numeric">{orders?money(Number(stats?.aov||0)):'—'}</td><td class="numeric">{known?percent(cod/known*100):'—'}</td><td class="numeric">{known?percent(prepaid/known*100):'—'}</td>
+					<td><div class="payment-stack" aria-label={`${cod} COD and ${prepaid} prepaid orders`}><i class="payment-cod" style={`width:${known?cod/known*100:0}%`}></i><i class="payment-prepaid" style={`width:${known?prepaid/known*100:0}%`}></i></div></td>
+					<td class="numeric">{compactMoney(Number(stats?.cod_sales||0))}</td><td class="numeric">{compactMoney(Number(stats?.prepaid_sales||0))}</td><td class="numeric">{orders?percent(Number(stats?.delivered||0)/orders*100):'—'}</td><td class="numeric"><strong>{compactMoney(Number(stats?.sales||0))}</strong></td>
+					<td>{isOwner ? <form class="tz-form" method="post" action={studioPath('/api/product-timezone')} data-tz-form><input type="hidden" name="slug" value={product.slug} /><input type="hidden" name="return_to" value={returnTo} /><select class="input tz-select" name="timezone" aria-label={`Reporting timezone for ${product.title}`}>{REPORTING_TIMEZONES.map((zone)=><option value={zone.id} selected={zone.id===zoneIdFor(product.slug)}>{zone.label}</option>)}</select><noscript><button class="button tz-save" type="submit">Save</button></noscript></form> : <span class="cell-sub">{timezoneById(zoneIdFor(product.slug)).label}</span>}</td>
+				</tr>})}
+			</tbody></table></div>
+		</section>
+	</div>
+	{isOwner && <script src={studioPath('/scripts/products.js')} is:inline></script>}
+</AppShell>

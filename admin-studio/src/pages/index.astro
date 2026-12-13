@@ -1,0 +1,63 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { getOverview, parseDateRange, type RangeKey } from '../lib/data';
+import { compactMoney, dateTime, money, number, percent, shortDate } from '../lib/format';
+import { studioPath } from '../lib/base';
+
+const range = parseDateRange(Astro.url.searchParams);
+const { metrics, daily, products, states, recent, generatedAt, stale } = await getOverview(range);
+const conversion = metrics.sessions ? metrics.orders / metrics.sessions * 100 : 0;
+const aov = metrics.orders ? metrics.sales / metrics.orders : 0;
+const deliveryRate = metrics.orders ? metrics.delivered / metrics.orders * 100 : 0;
+const classifiedOrders = metrics.cod + metrics.prepaid;
+const codShare = classifiedOrders ? metrics.cod / classifiedOrders * 100 : 0;
+const onlineShare = classifiedOrders ? metrics.prepaid / classifiedOrders * 100 : 0;
+const maxSales = Math.max(1, ...daily.map((row) => Number(row.sales)));
+const productMax = Math.max(1, ...products.map((row) => Number(row.sales)));
+const stateMax = Math.max(1, ...states.map((row) => Number(row.orders)));
+const ranges: Array<{ key: RangeKey; label: string }> = [{ key: 'today', label: 'Today' }, { key: '7d', label: '7 days' }, { key: '30d', label: '30 days' }, { key: '90d', label: '90 days' }, { key: 'all', label: 'All time' }];
+const titleFor = (slug: string) => slug === 'unknown' ? 'Unknown product' : slug.split('-').map((part) => part[0]?.toUpperCase() + part.slice(1)).join(' ');
+---
+<AppShell title="Overview" active="overview" description="The operating picture" generatedAt={generatedAt}>
+	<div class="page">
+		<div class="page-intro">
+			<p>A decision-first view of revenue, demand, customer flow, and fulfillment—all calculated from the production source without changing it.</p>
+			<div class="toolbar"><div class="range-tabs" aria-label="Date range">{ranges.map((item) => <a class="range-tab" href={studioPath(`/?range=${item.key}`)} aria-current={range.key === item.key ? 'true' : undefined}>{item.label}</a>)}</div></div>
+		</div>
+		{stale && <div class="notice"><div><strong>Showing the last successful snapshot</strong><p>The production source did not answer in time. Existing figures remain available while the next read retries.</p></div></div>}
+
+		<section class="metric-grid metric-grid-eight" aria-label="Key performance indicators">
+			<article class="metric featured"><div class="metric-label"><span>Gross sales</span><span class="metric-pulse" aria-hidden="true"></span></div><p class="metric-value">{money(metrics.sales)}</p><p class="metric-note">Across {number(metrics.orders)} accepted orders</p></article>
+			<article class="metric"><div class="metric-label"><span>Orders</span></div><p class="metric-value">{number(metrics.orders)}</p><p class="metric-note">{number(metrics.customers)} unique customers</p></article>
+			<article class="metric"><div class="metric-label"><span>Sessions</span></div><p class="metric-value">{number(metrics.sessions)}</p><p class="metric-note">Unique recorded visits</p></article>
+			<article class="metric"><div class="metric-label"><span>Conversion</span></div><p class="metric-value">{percent(conversion)}</p><p class="metric-note">Orders ÷ sessions</p></article>
+			<article class="metric"><div class="metric-label"><span>COD %</span></div><p class="metric-value">{percent(codShare)}</p><p class="metric-note">{number(metrics.cod)} COD orders</p></article>
+			<article class="metric"><div class="metric-label"><span>Prepaid %</span></div><p class="metric-value">{percent(onlineShare)}</p><p class="metric-note">{number(metrics.prepaid)} prepaid orders</p></article>
+			<article class="metric"><div class="metric-label"><span>Average order</span></div><p class="metric-value">{money(aov)}</p><p class="metric-note">Gross sales ÷ orders</p></article>
+			<article class="metric"><div class="metric-label"><span>Delivered</span></div><p class="metric-value">{percent(deliveryRate)}</p><p class="metric-note">{number(metrics.delivered)} delivered orders</p></article>
+		</section>
+
+		<div class="dashboard-grid">
+			<div class="stack">
+				<section class="panel">
+					<header class="panel-head"><div class="panel-title"><h2>Revenue rhythm</h2><p>Daily gross sales from accepted orders</p></div><div class="chart-summary"><strong>{compactMoney(metrics.sales)}</strong><span>{range.key === 'custom' ? `${range.from}–${range.to}` : range.key}</span></div></header>
+					<div class="panel-body">
+						{daily.length ? <><div class="chart" aria-label="Daily sales chart">{daily.map((row) => <div class="chart-col" title={`${shortDate(row.day)} · ${money(Number(row.sales))} · ${row.orders} orders`}><span class="chart-bar" style={`height:${Math.max(1, Number(row.sales) / maxSales * 100)}%`}></span></div>)}</div><div class="chart-labels"><span>{shortDate(daily[0].day)}</span><span>{daily[Math.floor((daily.length - 1) / 2)] ? shortDate(daily[Math.floor((daily.length - 1) / 2)].day) : ''}</span><span>{shortDate(daily[daily.length - 1].day)}</span></div></> : <div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20V10m6 10V4m6 16v-7m5 7H2"/></svg></div><h2>No orders in this range</h2><p>Choose a wider period to see the revenue rhythm.</p></div>}
+					</div>
+					<div class="signal-strip"><div class="signal"><span>Online share</span><strong>{percent(onlineShare)}</strong></div><div class="signal"><span>Nimbus pushed</span><strong>{number(metrics.nimbusPushed)}</strong></div><div class="signal"><span>Open abandoned value</span><strong>{money(metrics.abandonedValue)}</strong></div></div>
+				</section>
+
+				<section class="panel">
+					<header class="panel-head"><div class="panel-title"><h2>Recent orders</h2><p>Newest accepted transactions</p></div><a class="panel-action" href={studioPath('/orders')}>Open order workspace →</a></header>
+					{recent.length ? <div class="table-scroll"><table class="ledger"><thead><tr><th>Order</th><th>Customer</th><th>Payment</th><th>Fulfillment</th><th class="numeric">Total</th></tr></thead><tbody>{recent.map((order) => <tr><td><a class="cell-main" href={studioPath(`/orders/${encodeURIComponent(order.order_number)}`)}>{order.order_number}</a><span class="cell-sub">{dateTime(order.created_at)}</span></td><td><span class="cell-main">{order.name}</span><span class="cell-sub">{order.city}, {order.state}</span></td><td><span class={`status status-${order.payment_status}`}>{order.payment_method === 'cod' ? 'COD' : order.payment_status}</span></td><td><span class={`status status-${order.fulfillment_status}`}>{order.fulfillment_status.replace('_',' ')}</span></td><td class="numeric"><span class="cell-main">{money(order.total)}</span></td></tr>)}</tbody></table></div> : <div class="empty"><h2>No recent orders</h2><p>There are no accepted orders in this period.</p></div>}
+				</section>
+			</div>
+
+			<aside class="stack">
+				{metrics.nimbusFailed > 0 && <div class="notice notice-danger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 9v4m0 4h.01M10.3 3.8 2.7 17a2 2 0 0 0 1.7 3h15.2a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z"/></svg><div><strong>{number(metrics.nimbusFailed)} Nimbus import {metrics.nimbusFailed === 1 ? 'failure' : 'failures'}</strong><p>Review them in Fulfillment. Admin Studio cannot retry or change these orders.</p></div></div>}
+				<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Product leaders</h2><p>Ranked by gross sales</p></div><a class="panel-action" href={studioPath('/products')}>All products →</a></header><div class="panel-body"><div class="rank-list">{products.map((product, index) => <div class="rank"><span class="rank-index">{String(index + 1).padStart(2,'0')}</span><div class="rank-copy"><div class="rank-line"><strong>{titleFor(product.slug)}</strong><span>{compactMoney(Number(product.sales))}</span></div><div class="rank-track"><i style={`width:${Number(product.sales) / productMax * 100}%`}></i></div></div><span class="rank-value">{product.orders}</span></div>)}</div></div></section>
+				<section class="panel"><header class="panel-head"><div class="panel-title"><h2>Demand map</h2><p>Top states by accepted orders</p></div></header><div class="panel-body"><div class="rank-list">{states.map((state, index) => <div class="rank"><span class="rank-index">{String(index + 1).padStart(2,'0')}</span><div class="rank-copy"><div class="rank-line"><strong>{state.state}</strong><span>{compactMoney(Number(state.sales))}</span></div><div class="rank-track"><i style={`width:${Number(state.orders) / stateMax * 100}%`}></i></div></div><span class="rank-value">{state.orders}</span></div>)}</div></div></section>
+			</aside>
+		</div>
+	</div>
+</AppShell>

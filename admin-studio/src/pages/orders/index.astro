@@ -1,0 +1,40 @@
+---
+import AppShell from '../../layouts/AppShell.astro';
+import { getOrders, parseOrderFilters } from '../../lib/data';
+import { dateTime, money, number } from '../../lib/format';
+import { studioPath } from '../../lib/base';
+
+const filters = parseOrderFilters(Astro.url.searchParams);
+const result = await getOrders(filters);
+const pages = Math.max(1, Math.ceil(result.total / result.pageSize));
+const page = Math.min(filters.page, pages);
+const from = result.total ? (page - 1) * result.pageSize + 1 : 0;
+const to = Math.min(result.total, page * result.pageSize);
+const hrefFor = (patch: Record<string, string | number | null>) => {
+	const params = new URLSearchParams(Astro.url.searchParams);
+	for (const [key, value] of Object.entries(patch)) value === null || value === '' ? params.delete(key) : params.set(key, String(value));
+	return studioPath(`/orders${params.size ? `?${params}` : ''}`);
+};
+const sortHref = (sort: 'created_at' | 'total' | 'name') => hrefFor({ sort, direction: filters.sort === sort && filters.direction === 'desc' ? 'asc' : 'desc', page: 1 });
+const rows = result.rows as Array<Record<string, unknown>>;
+const addressFor = (order: Record<string, unknown>) => [order.address, order.landmark, order.city, order.state, order.pincode].filter(Boolean).map(String).join(', ');
+---
+<AppShell title="Orders" active="orders" eyebrow="Operate" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<div class="page-intro"><p>Search and inspect every accepted order. This workspace intentionally provides no status, payment, fulfillment, or retry mutations.</p><span class="readonly-badge" style="margin:0;background:var(--mint);color:var(--forest);border-color:#b9d1bf">Source locked</span></div>
+		<form class="filters" method="get" action={studioPath('/orders')}>
+			<input type="hidden" name="range" value={filters.range.key}/>{filters.range.key==='custom'&&<><input type="hidden" name="from" value={filters.range.from}/><input type="hidden" name="to" value={filters.range.to}/></>}
+			<div class="field search-field"><label for="q">Search orders</label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="q" name="q" value={filters.query} placeholder="Order, name, phone or city" /></div>
+			<div class="field"><label for="payment">Payment</label><select class="select" id="payment" name="payment"><option value="">All payments</option><option value="cod" selected={filters.payment === 'cod'}>Cash on delivery</option><option value="online_requested" selected={filters.payment === 'online_requested'}>Online</option></select></div>
+			<div class="field"><label for="fulfillment">Fulfillment</label><select class="select" id="fulfillment" name="fulfillment"><option value="">All statuses</option>{['pending','confirmed','in_transit','delivered','cancelled','rto'].map((status) => <option value={status} selected={filters.fulfillment === status}>{status.replace('_',' ')}</option>)}</select></div>
+			<div class="field"><label for="nimbus">Nimbus</label><select class="select" id="nimbus" name="nimbus"><option value="">All Nimbus states</option><option value="pending" selected={filters.nimbus === 'pending'}>Not pushed</option><option value="pushed" selected={filters.nimbus === 'pushed'}>Pushed</option><option value="failed" selected={filters.nimbus === 'failed'}>Failed</option></select></div>
+			<div class="field filter-submit"><label>&nbsp;</label><button class="button button-primary" type="submit">Apply filters</button></div>
+		</form>
+
+		<section class="panel">
+			<div class="table-meta"><span><strong>{number(result.total)}</strong> matching orders</span>{(filters.query || filters.payment || filters.fulfillment || filters.nimbus) && <a class="panel-action" href={studioPath('/orders')}>Clear all filters</a>}</div>
+			{rows.length ? <div class="table-scroll"><table class="ledger"><thead><tr><th><a href={sortHref('created_at')}>Order {filters.sort === 'created_at' ? filters.direction === 'desc' ? '↓' : '↑' : ''}</a></th><th><a href={sortHref('name')}>Customer {filters.sort === 'name' ? filters.direction === 'desc' ? '↓' : '↑' : ''}</a></th><th>Complete address</th><th>Product</th><th>Payment</th><th>Fulfillment</th><th>Nimbus</th><th class="numeric"><a href={sortHref('total')}>Total {filters.sort === 'total' ? filters.direction === 'desc' ? '↓' : '↑' : ''}</a></th></tr></thead><tbody>{rows.map((order) => { let items: {title?:string;variant?:string;qty?:number}[] = []; try { items = JSON.parse(String(order.items_json || '[]')); } catch {} const first = items[0]; const fullAddress = addressFor(order); return <tr><td><a class="cell-main" href={studioPath(`/orders/${encodeURIComponent(String(order.order_number))}`)}>{String(order.order_number)}</a><span class="cell-sub">{dateTime(String(order.created_at))}</span></td><td><span class="cell-main">{String(order.name)}</span><span class="cell-sub">{String(order.phone)} · {String(order.city)}, {String(order.state)}</span></td><td><details class="order-address"><summary>View complete address</summary><p>{fullAddress || 'Address unavailable'}</p></details></td><td><span class="cell-main">{first?.title || String(order.primary_slug || 'Unknown')}</span><span class="cell-sub">{first?.variant || 'Default'} · {first?.qty || 1} unit</span></td><td><span class={`status status-${String(order.payment_status)}`}>{String(order.payment_method) === 'cod' ? 'COD' : String(order.payment_status)}</span></td><td><span class={`status status-${String(order.fulfillment_status)}`}>{String(order.fulfillment_status).replace('_',' ')}</span></td><td>{order.nimbus_status ? <span class={`status status-${String(order.nimbus_status)}`}>{String(order.nimbus_status)}</span> : <span class="cell-sub">Not pushed</span>}</td><td class="numeric"><span class="cell-main">{money(Number(order.total))}</span></td></tr>})}</tbody></table></div> : <div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h12l1 18-7-3-7 3L6 3Zm3 5h6M9 12h6"/></svg></div><h2>No orders match</h2><p>Adjust the search or filters. The production source was queried successfully.</p></div>}
+			<nav class="pagination" aria-label="Order pagination"><p>Showing {number(from)}–{number(to)} of {number(result.total)}</p><div class="pagination-nav"><a class="page-button" href={hrefFor({page:page-1})} aria-disabled={page <= 1 ? 'true' : undefined} aria-label="Previous page">←</a><span class="page-button" aria-current="page">{page}</span><a class="page-button" href={hrefFor({page:page+1})} aria-disabled={page >= pages ? 'true' : undefined} aria-label="Next page">→</a></div></nav>
+		</section>
+	</div>
+</AppShell>

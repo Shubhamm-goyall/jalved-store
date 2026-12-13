@@ -1,0 +1,37 @@
+---
+import Base from '../../layouts/Base.astro';
+import { ONLINE_PAYMENTS_ENABLED } from '../../lib/payment-availability';
+---
+
+<Base title="Shipping Policy | JalVed Store" description="Shipping Policy for JalVed Store — delivery timelines, charges, and COD availability.">
+	<main class="mx-auto max-w-lg px-4 pb-12 pt-6">
+		<h1 class="text-2xl font-extrabold text-[#111]">Shipping Policy</h1>
+		<div class="mt-4 space-y-4 text-sm leading-relaxed text-gray-700">
+			<h2 class="text-base font-bold text-[#111]">Delivery Timelines</h2>
+			<p>
+				Orders are typically shipped within 24-48 hours of confirmation and delivered within 4-6
+				business days, depending on your location.
+			</p>
+			<h2 class="text-base font-bold text-[#111]">Shipping Charges</h2>
+			<p>
+				We offer free shipping on all orders across India, unless otherwise stated on the product
+				page.
+			</p>
+			<h2 class="text-base font-bold text-[#111]">Cash on Delivery</h2>
+			<p>
+				{ONLINE_PAYMENTS_ENABLED
+					? 'COD is available on all orders. You can also choose to pay online at checkout and receive an additional ₹100 discount.'
+					: 'Cash on Delivery is currently available on all orders across India.'}
+			</p>
+			<h2 class="text-base font-bold text-[#111]">Order Tracking</h2>
+			<p>
+				Once your order ships, tracking details will be sent to your mobile number via SMS or
+				WhatsApp.
+			</p>
+			<h2 class="text-base font-bold text-[#111]">Contact Us</h2>
+			<p>
+				For shipping questions, visit our <a href="/policies/contact" class="underline">Contact Us</a> page.
+			</p>
+		</div>
+	</main>
+</Base>

@@ -1,0 +1,57 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { getOutageOrders, outageOrderAmount } from '../lib/outage-ledger';
+import { dateTime, money, number } from '../lib/format';
+import { studioPath } from '../lib/base';
+
+let records: Awaited<ReturnType<typeof getOutageOrders>> = [];
+let sourceError = '';
+try { records = await getOutageOrders(200); }
+catch (error) { sourceError = error instanceof Error ? error.message : 'Outage ledger could not be read.'; }
+
+const query = (Astro.url.searchParams.get('q') || '').trim().toLowerCase();
+const tokens = query.split(/\s+/).filter(Boolean);
+const visible = records.filter((record) => {
+	const value = [
+		record.reference,
+		record.kind,
+		record.state,
+		record.payload.name,
+		record.payload.phone,
+		record.payload.address,
+		record.payload.landmark,
+		record.payload.city,
+		record.payload.state,
+		record.payload.pincode,
+		...record.payload.items.flatMap((item) => [item.title, item.slug, item.variant]),
+	].filter(Boolean).join(' ').toLowerCase();
+	return tokens.every((token) => value.includes(token));
+});
+const cod = records.filter((record) => record.kind === 'cod').length;
+const prepaid = records.filter((record) => record.kind === 'cashfree').length;
+const paid = records.filter((record) => record.state === 'paid_queued').length;
+const addressFor = (record: (typeof records)[number]) => [record.payload.address, record.payload.landmark, record.payload.city, record.payload.state, record.payload.pincode].filter(Boolean).join(', ');
+---
+<AppShell title="Outage orders" active="outage" eyebrow="Operate" generatedAt={new Date().toISOString()}>
+	<div class="page">
+		<div class="page-intro"><p>Independent order visibility while D1 is unavailable. Queue remains the processor; these temporary records disappear after the real order is safely created.</p></div>
+		{sourceError && <div class="notice notice-danger"><div><strong>Independent ledger unavailable</strong><p>{sourceError}</p></div></div>}
+		<div class="notice section-gap"><div><strong>Safe to use during a complete D1 outage</strong><p>This page reads only the separate seven-day recovery ledger. It does not query or change the production database.</p></div></div>
+		<section class="metric-grid metric-grid-four section-gap" aria-label="Outage ledger summary">
+			<article class="metric featured"><div class="metric-label"><span>Awaiting D1</span></div><p class="metric-value">{number(records.length)}</p><p class="metric-note">Temporary recoverable records</p></article>
+			<article class="metric"><div class="metric-label"><span>COD</span></div><p class="metric-value">{number(cod)}</p><p class="metric-note">Already accepted by Queue</p></article>
+			<article class="metric"><div class="metric-label"><span>Prepaid</span></div><p class="metric-value">{number(prepaid)}</p><p class="metric-note">Open or verified Cashfree attempts</p></article>
+			<article class="metric"><div class="metric-label"><span>Paid & queued</span></div><p class="metric-value">{number(paid)}</p><p class="metric-note">Payment verified without D1</p></article>
+		</section>
+
+		<form class="filters section-gap" method="get" action={studioPath('/outage')}>
+			<div class="search-field"><label for="outage-search">Search product, customer, phone, address, PIN or reference</label><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><input class="input" id="outage-search" name="q" value={query} placeholder="Any words, e.g. sugar glass or Delhi" /></div>
+			<button class="button button-primary filter-submit" type="submit">Search</button>
+		</form>
+
+		<section class="panel section-gap">
+			<header class="panel-head"><div class="panel-title"><h2>Independent recovery ledger</h2><p>{number(visible.length)} matching temporary records · seven-day automatic expiry</p></div><a class="panel-action" href={studioPath('/outage')}>Refresh →</a></header>
+			{visible.length ? <div class="table-scroll"><table class="ledger"><thead><tr><th>Reference</th><th>Customer</th><th>Complete address</th><th>Product</th><th>State</th><th>Meta</th><th class="numeric">Value</th></tr></thead><tbody>{visible.map((record) => { const first = record.payload.items[0]; return <tr><td><span class="cell-main">{record.reference}</span><span class="cell-sub">{dateTime(record.createdAt)}</span></td><td><span class="cell-main">{record.payload.name}</span><span class="cell-sub"><a href={`tel:+91${record.payload.phone}`}>+91 {record.payload.phone}</a></span></td><td><details class="order-address"><summary>View complete address</summary><p>{addressFor(record)}</p></details></td><td><span class="cell-main">{first?.title || first?.slug || 'Unknown'}</span><span class="cell-sub">{first?.variant || 'Default'} · {first?.qty || 1} unit</span></td><td><span class={`status ${record.state === 'paid_queued' ? 'status-delivered' : record.state === 'failed' ? 'status-failed' : 'status-pending'}`}>{record.state.replaceAll('_', ' ')}</span></td><td>{record.kind === 'cod' ? <span class="cell-sub">After D1 recovery</span> : record.metaPurchaseSentAt ? <span class="status status-delivered">Sent</span> : <span class="cell-sub">Pending</span>}</td><td class="numeric"><span class="cell-main">{money(outageOrderAmount(record))}</span></td></tr>})}</tbody></table></div> : <div class="empty"><h2>{query ? 'No temporary records match' : 'No orders are waiting on D1'}</h2><p>{query ? 'Try fewer search words.' : 'The Queue and D1 are reconciled. New outage orders will appear here automatically.'}</p></div>}
+		</section>
+	</div>
+</AppShell>

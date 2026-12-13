@@ -1,0 +1,25 @@
+# Cloudflare Workers Assets defaults every file that is not content-hashed to
+# `max-age=0, must-revalidate`. That default was expensive here: the preloaded
+# hero image counted as stale the instant it arrived, so the <img> that followed
+# refetched it in full — every product page downloaded its LCP image twice — and
+# returning visitors re-fetched the entire gallery. The build appends its own
+# /_astro/* rule to this file.
+
+# Product and description imagery. Filenames are stable (regenerated in place by
+# `npm run optimize-images`), so this is a bounded TTL rather than `immutable`:
+# a replaced photo reaches every visitor within a week with no cache purge, and
+# stale-while-revalidate means nobody waits on that refresh.
+/optimized/*
+  Cache-Control: public, max-age=604800, stale-while-revalidate=2592000
+
+# Always requested with an explicit ?v= cache buster, so the file itself can be
+# pinned — a new version ships under a new URL.
+/scripts/meta-tracking.js
+  Cache-Control: public, max-age=31536000, immutable
+
+# No cache buster on this one; keep it short so admin fixes land quickly.
+/scripts/owner-panel.js
+  Cache-Control: public, max-age=300
+
+/favicon.ico
+  Cache-Control: public, max-age=604800

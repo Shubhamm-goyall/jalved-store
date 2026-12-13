@@ -1,0 +1,24 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { getAcquisition, parseDateRange, type RangeKey } from '../lib/data';
+import { compactMoney, money, number, percent } from '../lib/format';
+import { studioPath } from '../lib/base';
+
+const range = parseDateRange(Astro.url.searchParams);
+const data = await getAcquisition(range);
+const sources = data.source as Array<Record<string,unknown>>;
+const campaigns = data.campaign as Array<Record<string,unknown>>;
+const totalOrders = sources.reduce((sum,row)=>sum+Number(row.orders||0),0);
+const totalSales = sources.reduce((sum,row)=>sum+Number(row.sales||0),0);
+const attributed = sources.filter((row)=>String(row.source)!=='Direct / unknown').reduce((sum,row)=>sum+Number(row.orders||0),0);
+const maxSource = Math.max(1,...sources.map((row)=>Number(row.sales||0)));
+const ranges: Array<{key:RangeKey;label:string}>=[{key:'7d',label:'7 days'},{key:'30d',label:'30 days'},{key:'90d',label:'90 days'},{key:'all',label:'All time'}];
+---
+<AppShell title="Acquisition" active="acquisition" eyebrow="Understand" generatedAt={data.generatedAt}>
+	<div class="page"><div class="page-intro"><p>Captured UTM attribution from accepted orders. Unknown traffic stays unknown; Admin Studio does not infer a channel.</p><div class="range-tabs" aria-label="Date range">{ranges.map((item)=><a class="range-tab" href={studioPath(`/acquisition?range=${item.key}`)} aria-current={range.key===item.key?'true':undefined}>{item.label}</a>)}</div></div>
+		{data.stale && <div class="notice"><div><strong>Showing the last successful snapshot</strong><p>The production source is temporarily unavailable. Attribution will refresh on the next successful request.</p></div></div>}
+		<section class="metric-grid metric-grid-four"><article class="metric featured"><div class="metric-label"><span>Attributed sales</span></div><p class="metric-value">{money(sources.filter((r)=>String(r.source)!=='Direct / unknown').reduce((sum,r)=>sum+Number(r.sales||0),0))}</p><p class="metric-note">Orders with a captured source</p></article><article class="metric"><div class="metric-label"><span>Attribution coverage</span></div><p class="metric-value">{percent(totalOrders?attributed/totalOrders*100:0)}</p><p class="metric-note">{number(attributed)} of {number(totalOrders)} orders</p></article><article class="metric"><div class="metric-label"><span>Recorded sources</span></div><p class="metric-value">{number(sources.length)}</p><p class="metric-note">Including direct / unknown</p></article><article class="metric"><div class="metric-label"><span>Recorded campaigns</span></div><p class="metric-value">{number(campaigns.filter((r)=>String(r.campaign)!=='Unattributed').length)}</p><p class="metric-note">Campaign names with orders</p></article></section>
+		<div class="split-grid section-gap"><section class="panel"><header class="panel-head"><div class="panel-title"><h2>Source contribution</h2><p>Gross sales and accepted orders</p></div><strong>{compactMoney(totalSales)}</strong></header><div class="panel-body"><div class="rank-list">{sources.map((row,index)=><div class="rank"><span class="rank-index">{String(index+1).padStart(2,'0')}</span><div class="rank-copy"><div class="rank-line"><strong>{String(row.source)}</strong><span>{money(Number(row.sales))}</span></div><div class="rank-track"><i style={`width:${Number(row.sales)/maxSource*100}%`}></i></div></div><span class="rank-value">{number(Number(row.orders))}</span></div>)}</div></div></section><section class="panel"><header class="panel-head"><div class="panel-title"><h2>Campaign ledger</h2><p>Only recorded UTM campaign values</p></div></header>{campaigns.length?<div class="table-scroll"><table class="ledger"><thead><tr><th>Campaign</th><th class="numeric">Orders</th><th class="numeric">Sales</th></tr></thead><tbody>{campaigns.map((row)=><tr><td><span class="cell-main">{String(row.campaign)}</span></td><td class="numeric">{number(Number(row.orders))}</td><td class="numeric"><strong>{money(Number(row.sales))}</strong></td></tr>)}</tbody></table></div>:<div class="empty"><h2>No campaign attribution</h2><p>No accepted order in this range captured a UTM campaign.</p></div>}</section></div>
+		<div class="notice section-gap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9h.01"/></svg><div><strong>Attribution boundary</strong><p>Sessions currently store only UTM source and user agent. Spend, impressions, clicks, creative IDs, multi-touch paths, and platform conversion reconciliation are not present in production, so ROAS and CAC are intentionally not shown.</p></div></div>
+	</div>
+</AppShell>

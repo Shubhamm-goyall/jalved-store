@@ -1,0 +1,51 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "jalved-admin-studio",
+  "main": "@astrojs/cloudflare/entrypoints/server",
+  "compatibility_date": "2026-07-08",
+  "compatibility_flags": ["global_fetch_strictly_public", "nodejs_compat"],
+  "assets": {
+    "directory": "./dist/client",
+    "binding": "ASSETS"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  "routes": [
+    {
+      "pattern": "jalveda.store/adminstudio",
+      "zone_name": "jalveda.store"
+    },
+    {
+      "pattern": "jalveda.store/adminstudio/*",
+      "zone_name": "jalveda.store"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "jalved-store",
+      "database_id": "b25f1001-5cc5-4107-989f-bb38091fac26",
+      "migrations_dir": "../migrations"
+    },
+    {
+      // Studio-owned writable database. The production store DB (binding DB)
+      // stays read-only; every Admin Studio write lands here instead.
+      "binding": "STUDIO_DB",
+      "database_name": "jalved-admin-studio",
+      "database_id": "fb9ee569-8ed1-436c-8e9c-99b4d5d396a0",
+      "migrations_dir": "studio-migrations"
+    }
+  ],
+	"kv_namespaces": [
+		{
+			"binding": "ORDER_OUTAGE_LEDGER",
+			"id": "a2b95f89baa64ab7b00e7f9c768f0d0b"
+		}
+	],
+  "vars": {
+    "STORE_NAME": "JalVed Store",
+    "STUDIO_ACCESS_MODE": "read_only"
+  }
+}

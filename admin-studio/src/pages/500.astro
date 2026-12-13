@@ -1,0 +1,8 @@
+---
+import AppShell from '../layouts/AppShell.astro';
+import { studioPath } from '../lib/base';
+Astro.response.status = 500;
+---
+<AppShell title="Source temporarily unavailable" active="" eyebrow="Admin Studio">
+	<div class="page"><div class="panel"><div class="empty"><div class="empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v4m0 4h.01M4.9 19h14.2a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0L3.2 16a2 2 0 0 0 1.7 3Z"/></svg></div><h2>The production source could not be read</h2><p>No data was changed. Customer orders can still be inspected through the independent outage ledger.</p><p style="margin-top:16px"><a class="button button-primary" href={studioPath('/outage')}>Open outage orders</a> <a class="button" href={Astro.url.pathname}>Retry this page</a></p></div></div></div>
+</AppShell>
